@@ -2,6 +2,8 @@
 
 use App\Http\Controllers\Api\V1\AuthController;
 use App\Http\Controllers\Api\V1\ProfileController;
+use App\Http\Controllers\Api\V1\QuoteController;
+use App\Http\Controllers\Api\V1\ReferenceDataController;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -11,6 +13,14 @@ use Illuminate\Support\Facades\Route;
 */
 
 Route::prefix('v1')->group(function () {
+    // Reference Data (public/cached)
+    Route::get('depots', [ReferenceDataController::class, 'depots']);
+    Route::get('options', [ReferenceDataController::class, 'options']);
+
+    // Pricing Quotes (rate-limited)
+    Route::post('quotes', [QuoteController::class, 'store'])
+        ->middleware('throttle:30,1'); // 30 quotes per minute
+
     // Guest Auth routes (rate-limited)
     Route::prefix('auth')->group(function () {
         Route::post('google', [AuthController::class, 'google'])

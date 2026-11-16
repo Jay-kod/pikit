@@ -31,7 +31,7 @@ Rule: finish a phase before starting the next. Phase 0 runs **in parallel** with
 
 ## Phase 2: MVP core features
 - [ ] Rider application flow (Google sign-in, apply, admin approves)
-- [ ] PriceCalculator plus `POST /quotes` with itemized price
+- [x] PriceCalculator plus `POST /quotes` with itemized price
 - [ ] Customer request flow (depot, waybill, collector, drop-off, speed)
 - [ ] Admin: approve riders, assign rider to job
 - [ ] Rider app: job list, status steps, photo proof
