@@ -35,6 +35,7 @@ enum JobStatus: string
                 self::RIDER_ASSIGNED,
                 self::CANCELLED,
                 self::DISPUTED,
+                self::REFUNDED,
             ],
             self::RIDER_ASSIGNED->value => [
                 self::AT_DEPOT,

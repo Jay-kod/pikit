@@ -41,10 +41,10 @@ Rule: finish a phase before starting the next. Phase 0 runs **in parallel** with
 ## Phase 3: Payments, security and permissions
 - [x] Paystack initialize plus in-app browser checkout
 - [x] Webhook: signature check, idempotency, amount and reference verification
-- [ ] Refund flow (admin)
-- [ ] Policies on all actions; rate limits; private file storage with signed URLs
+- [x] Refund flow (admin)
+- [x] Policies on all actions; rate limits; private file storage with signed URLs
 - [ ] Push notifications plus SMS/WhatsApp fallback
-- [ ] Scheduler: unpaid expiry, stuck-job alert
+- [x] Scheduler: unpaid expiry, stuck-job alert
 
 ## Phase 4: UX/UI refinement
 - [ ] UI_GUIDELINES.md (one brand color, status color set, type scale, spacing)

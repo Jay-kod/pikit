@@ -23,6 +23,7 @@ class JobStatusTest extends TestCase
         $this->assertTrue($status->canTransitionTo(JobStatus::RIDER_ASSIGNED));
         $this->assertTrue($status->canTransitionTo(JobStatus::CANCELLED));
         $this->assertTrue($status->canTransitionTo(JobStatus::DISPUTED));
+        $this->assertTrue($status->canTransitionTo(JobStatus::REFUNDED));
         $this->assertFalse($status->canTransitionTo(JobStatus::DELIVERED));
     }
 

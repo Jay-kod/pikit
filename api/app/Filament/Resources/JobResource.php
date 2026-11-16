@@ -3,11 +3,14 @@
 namespace App\Filament\Resources;
 
 use App\Actions\Jobs\AssignRider;
+use App\Actions\Payments\ProcessRefund;
 use App\Enums\JobStatus;
+use App\Enums\PaymentStatus;
 use App\Enums\RiderStatus;
 use App\Models\Job;
 use App\Models\Rider;
 use Filament\Forms\Components\Select;
+use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
 use Filament\Tables;
@@ -72,6 +75,26 @@ class JobResource extends Resource
 
                         Notification::make()
                             ->title('Rider Assigned')
+                            ->success()
+                            ->send();
+                    }),
+                Action::make('issue_refund')
+                    ->label('Issue Refund')
+                    ->icon('heroicon-o-arrow-path')
+                    ->color('danger')
+                    ->visible(fn (Job $record) => $record->status->canTransitionTo(JobStatus::REFUNDED) && $record->payments()->where('status', PaymentStatus::SUCCESS)->exists())
+                    ->requiresConfirmation()
+                    ->form([
+                        TextInput::make('reason')
+                            ->label('Refund Reason')
+                            ->placeholder('e.g. Failed pickup / Package damaged / Cancelled order')
+                            ->required(),
+                    ])
+                    ->action(function (Job $record, array $data, ProcessRefund $action) {
+                        $action->execute($record, auth()->user(), $data['reason']);
+
+                        Notification::make()
+                            ->title('Refund Processed')
                             ->success()
                             ->send();
                     }),
