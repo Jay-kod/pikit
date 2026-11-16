@@ -25,10 +25,15 @@ class UserFactory extends Factory
     public function definition(): array
     {
         return [
+            'google_id' => 'google_sub_' . fake()->unique()->numerify('##########'),
             'name' => fake()->name(),
             'email' => fake()->unique()->safeEmail(),
-            'email_verified_at' => now(),
-            'password' => static::$password ??= Hash::make('password'),
+            'avatar_url' => fake()->imageUrl(),
+            'phone' => null,
+            'profile_completed_at' => null,
+            'role' => \App\Enums\UserRole::CUSTOMER,
+            'status' => \App\Enums\UserStatus::ACTIVE,
+            'password' => null,
             'remember_token' => Str::random(10),
         ];
     }

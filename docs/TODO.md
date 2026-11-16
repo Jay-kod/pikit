@@ -23,8 +23,8 @@ Rule: finish a phase before starting the next. Phase 0 runs **in parallel** with
 - [ ] **Google Sign-In end to end (first feature):**
   - [ ] Google Cloud project, consent screen published, Web and Android client IDs (debug SHA-1)
   - [ ] `@capgo/capacitor-social-login` working on a real phone
-  - [ ] `POST /auth/google`: verify ID token (audience, expiry, email_verified), find or create by `google_id`, issue Sanctum token
-  - [ ] Profile step (phone) and `GET/PATCH /me`
+  - [x] `POST /auth/google`: verify ID token (audience, expiry, email_verified), find or create by `google_id`, issue Sanctum token
+  - [x] Profile step (phone) and `GET/PATCH /me`
   - [ ] Intro slides (3 max, skippable, shown once) and launch routing
   - [ ] Fingerprint opt-in: secure token storage plus biometric unlock, with Settings toggle
   - [ ] Add the release-key SHA-1 before sharing any APK

@@ -35,4 +35,16 @@ return [
         ],
     ],
 
+    'google' => [
+        'client_id_web' => env('GOOGLE_CLIENT_ID_WEB'),
+        'client_id_android' => env('GOOGLE_CLIENT_ID_ANDROID'),
+        'client_id_ios' => env('GOOGLE_CLIENT_ID_IOS'),
+    ],
+
+    'paystack' => [
+        'public_key' => env('PAYSTACK_PUBLIC_KEY'),
+        'secret_key' => env('PAYSTACK_SECRET_KEY'),
+        'payment_url' => env('PAYSTACK_PAYMENT_URL', 'https://api.paystack.co'),
+    ],
+
 ];
