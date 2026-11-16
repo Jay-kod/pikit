@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Api\V1\AuthController;
+use App\Http\Controllers\Api\V1\DeviceTokenController;
 use App\Http\Controllers\Api\V1\JobController;
 use App\Http\Controllers\Api\V1\JobPhotoController;
 use App\Http\Controllers\Api\V1\PaymentController;
@@ -48,6 +49,10 @@ Route::prefix('v1')->group(function () {
 
         Route::get('me', [ProfileController::class, 'show']);
         Route::patch('me', [ProfileController::class, 'update']);
+
+        // Push Device Tokens
+        Route::post('devices', [DeviceTokenController::class, 'store']);
+        Route::delete('devices', [DeviceTokenController::class, 'destroy']);
 
         // Customer Jobs
         Route::get('jobs', [JobController::class, 'index']);

@@ -43,7 +43,7 @@ Rule: finish a phase before starting the next. Phase 0 runs **in parallel** with
 - [x] Webhook: signature check, idempotency, amount and reference verification
 - [x] Refund flow (admin)
 - [x] Policies on all actions; rate limits; private file storage with signed URLs
-- [ ] Push notifications plus SMS/WhatsApp fallback
+- [x] Push notifications plus SMS/WhatsApp fallback
 - [x] Scheduler: unpaid expiry, stuck-job alert
 
 ## Phase 4: UX/UI refinement
