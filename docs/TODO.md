@@ -18,7 +18,7 @@ Rule: finish a phase before starting the next. Phase 0 runs **in parallel** with
 - [x] Laravel install, Sanctum, Filament, queue (database driver)
 - [x] Migrations and seeders from DATABASE.md (seed depots, tiers, settings)
 - [x] Enums, JobStatus transitions map
-- [ ] Vue 3 + Tailwind + Capacitor shell running on an Android phone
+- [x] Vue 3 + Tailwind + Capacitor shell running on an Android phone
 - [ ] Staging deploy with HTTPS (e.g. Railway)
 - [ ] **Google Sign-In end to end (first feature):**
   - [ ] Google Cloud project, consent screen published, Web and Android client IDs (debug SHA-1)
