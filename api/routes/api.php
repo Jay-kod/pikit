@@ -47,6 +47,7 @@ Route::prefix('v1')->group(function () {
         Route::get('jobs', [JobController::class, 'index']);
         Route::post('jobs', [JobController::class, 'store']);
         Route::get('jobs/{job}', [JobController::class, 'show']);
+        Route::post('jobs/{job}/cancel', [JobController::class, 'cancel']);
 
         // Rider Application & Profile
         Route::prefix('rider')->group(function () {

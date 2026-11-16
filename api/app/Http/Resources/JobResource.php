@@ -19,6 +19,7 @@ class JobResource extends JsonResource
             'status' => $this->status?->value ?? (string) $this->status,
             'customer_id' => $this->customer_id,
             'rider_id' => $this->rider_id,
+            'rider' => new UserResource($this->whenLoaded('rider')),
             'depot' => new DepotResource($this->whenLoaded('depot')),
             'speed_tier' => new SpeedTierResource($this->whenLoaded('speedTier')),
             'size_tier' => new SizeTierResource($this->whenLoaded('sizeTier')),

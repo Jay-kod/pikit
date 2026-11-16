@@ -36,7 +36,7 @@ Rule: finish a phase before starting the next. Phase 0 runs **in parallel** with
 - [x] Admin: approve riders, assign rider to job
 - [x] Rider app: job list, status steps, photo proof
 - [x] Delivery PIN flow
-- [ ] Customer job timeline and history
+- [x] Customer job timeline and history
 
 ## Phase 3: Payments, security and permissions
 - [ ] Paystack initialize plus in-app browser checkout
