@@ -13,12 +13,20 @@ return new class extends Migration
     {
         Schema::create('users', function (Blueprint $table) {
             $table->id();
+            $table->string('google_id')->unique();
             $table->string('name');
             $table->string('email')->unique();
-            $table->timestamp('email_verified_at')->nullable();
-            $table->string('password');
+            $table->string('avatar_url')->nullable();
+            $table->string('phone', 20)->nullable()->unique();
+            $table->timestamp('profile_completed_at')->nullable();
+            $table->string('role')->default('customer');
+            $table->string('status')->default('active');
+            $table->string('password')->nullable(); // For admin panel login if needed
             $table->rememberToken();
             $table->timestamps();
+            $table->softDeletes();
+
+            $table->index(['role', 'status']);
         });
 
         Schema::create('password_reset_tokens', function (Blueprint $table) {

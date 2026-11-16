@@ -16,8 +16,8 @@ Rule: finish a phase before starting the next. Phase 0 runs **in parallel** with
 - [x] App ID fixed: `com.raven.pikit`
 - [x] Create repo, branches, `.env.example`, `CLAUDE.md` with project rules
 - [x] Laravel install, Sanctum, Filament, queue (database driver)
-- [ ] Migrations and seeders from DATABASE.md (seed depots, tiers, settings)
-- [ ] Enums, JobStatus transitions map
+- [x] Migrations and seeders from DATABASE.md (seed depots, tiers, settings)
+- [x] Enums, JobStatus transitions map
 - [ ] Vue 3 + Tailwind + Capacitor shell running on an Android phone
 - [ ] Staging deploy with HTTPS (e.g. Railway)
 - [ ] **Google Sign-In end to end (first feature):**
