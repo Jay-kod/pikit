@@ -47,11 +47,11 @@ Rule: finish a phase before starting the next. Phase 0 runs **in parallel** with
 - [x] Scheduler: unpaid expiry, stuck-job alert
 
 ## Phase 4: UX/UI refinement
-- [ ] UI_GUIDELINES.md (one brand color, status color set, type scale, spacing)
-- [ ] Loading, empty, error, offline states on every screen
-- [ ] "Get help" WhatsApp button with job ID
-- [ ] Saved places and one-tap rebook
-- [ ] Low-data and low-end Android pass
+- [x] UI_GUIDELINES.md (one brand color, status color set, type scale, spacing)
+- [x] Loading, empty, error, offline states on every screen
+- [x] "Get help" WhatsApp button with job ID
+- [x] Saved places and one-tap rebook
+- [x] Low-data and low-end Android pass
 
 ## Phase 5: Testing and QA
 - [ ] Feature tests: state machine, pricing, payment webhook, policies

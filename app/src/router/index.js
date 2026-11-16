@@ -38,6 +38,18 @@ const routes = [
     component: BiometricPromptView,
     meta: { requiresAuth: true },
   },
+  {
+    path: '/jobs/create',
+    name: 'create-job',
+    component: () => import('../views/CreateJobView.vue'),
+    meta: { requiresAuth: true },
+  },
+  {
+    path: '/jobs/:id',
+    name: 'job-detail',
+    component: () => import('../views/JobDetailView.vue'),
+    meta: { requiresAuth: true },
+  },
 ];
 
 const router = createRouter({
