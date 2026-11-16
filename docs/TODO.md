@@ -54,8 +54,8 @@ Rule: finish a phase before starting the next. Phase 0 runs **in parallel** with
 - [x] Low-data and low-end Android pass
 
 ## Phase 5: Testing and QA
-- [ ] Feature tests: state machine, pricing, payment webhook, policies
-- [ ] Test payments with Paystack test keys, including duplicate and forged webhooks
+- [x] Feature tests: state machine, pricing, payment webhook, policies
+- [x] Test payments with Paystack test keys, including duplicate and forged webhooks
 - [ ] Real jobs with 2 to 3 riders on real phones
 - [ ] Fix what the riders and customers actually hit
 
@@ -74,5 +74,9 @@ Rule: finish a phase before starting the next. Phase 0 runs **in parallel** with
 ## Phase 8: Scaling and advanced features
 - [ ] Auto-matching, live GPS (Android riders first), in-app chat, ratings, wallet, more cities
 
-## Docs still to write
-- [ ] API.md, SECURITY.md, UI_GUIDELINES.md, DEVELOPMENT_GUIDELINES.md, CHANGELOG.md
+## Core Documentation
+- [x] API.md
+- [x] SECURITY.md
+- [x] UI_GUIDELINES.md
+- [x] DEVELOPMENT_GUIDELINES.md
+- [x] CHANGELOG.md
