@@ -25,8 +25,8 @@ Rule: finish a phase before starting the next. Phase 0 runs **in parallel** with
   - [ ] `@capgo/capacitor-social-login` working on a real phone
   - [x] `POST /auth/google`: verify ID token (audience, expiry, email_verified), find or create by `google_id`, issue Sanctum token
   - [x] Profile step (phone) and `GET/PATCH /me`
-  - [ ] Intro slides (3 max, skippable, shown once) and launch routing
-  - [ ] Fingerprint opt-in: secure token storage plus biometric unlock, with Settings toggle
+  - [x] Intro slides (3 max, skippable, shown once) and launch routing
+  - [x] Fingerprint opt-in: secure token storage plus biometric unlock, with Settings toggle
   - [ ] Add the release-key SHA-1 before sharing any APK
 
 ## Phase 2: MVP core features
