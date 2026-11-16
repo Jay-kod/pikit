@@ -5,6 +5,7 @@ use App\Http\Controllers\Api\V1\JobController;
 use App\Http\Controllers\Api\V1\ProfileController;
 use App\Http\Controllers\Api\V1\QuoteController;
 use App\Http\Controllers\Api\V1\ReferenceDataController;
+use App\Http\Controllers\Api\V1\RiderApplicationController;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -39,5 +40,12 @@ Route::prefix('v1')->group(function () {
         Route::get('jobs', [JobController::class, 'index']);
         Route::post('jobs', [JobController::class, 'store']);
         Route::get('jobs/{job}', [JobController::class, 'show']);
+
+        // Rider Application & Profile
+        Route::prefix('rider')->group(function () {
+            Route::post('apply', [RiderApplicationController::class, 'apply']);
+            Route::get('profile', [RiderApplicationController::class, 'profile']);
+            Route::patch('availability', [RiderApplicationController::class, 'toggleAvailability']);
+        });
     });
 });

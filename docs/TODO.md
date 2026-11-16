@@ -30,10 +30,10 @@ Rule: finish a phase before starting the next. Phase 0 runs **in parallel** with
   - [ ] Add the release-key SHA-1 before sharing any APK
 
 ## Phase 2: MVP core features
-- [ ] Rider application flow (Google sign-in, apply, admin approves)
+- [x] Rider application flow (Google sign-in, apply, admin approves)
 - [x] PriceCalculator plus `POST /quotes` with itemized price
 - [x] Customer request flow (depot, waybill, collector, drop-off, speed)
-- [ ] Admin: approve riders, assign rider to job
+- [x] Admin: approve riders, assign rider to job
 - [ ] Rider app: job list, status steps, photo proof
 - [ ] Delivery PIN flow
 - [ ] Customer job timeline and history
