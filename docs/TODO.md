@@ -39,8 +39,8 @@ Rule: finish a phase before starting the next. Phase 0 runs **in parallel** with
 - [x] Customer job timeline and history
 
 ## Phase 3: Payments, security and permissions
-- [ ] Paystack initialize plus in-app browser checkout
-- [ ] Webhook: signature check, idempotency, amount and reference verification
+- [x] Paystack initialize plus in-app browser checkout
+- [x] Webhook: signature check, idempotency, amount and reference verification
 - [ ] Refund flow (admin)
 - [ ] Policies on all actions; rate limits; private file storage with signed URLs
 - [ ] Push notifications plus SMS/WhatsApp fallback

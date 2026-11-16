@@ -3,6 +3,8 @@
 use App\Http\Controllers\Api\V1\AuthController;
 use App\Http\Controllers\Api\V1\JobController;
 use App\Http\Controllers\Api\V1\JobPhotoController;
+use App\Http\Controllers\Api\V1\PaymentController;
+use App\Http\Controllers\Api\V1\PaystackWebhookController;
 use App\Http\Controllers\Api\V1\ProfileController;
 use App\Http\Controllers\Api\V1\QuoteController;
 use App\Http\Controllers\Api\V1\ReferenceDataController;
@@ -30,6 +32,10 @@ Route::prefix('v1')->group(function () {
         ->name('api.v1.job-photos.show')
         ->middleware('signed');
 
+    // Paystack Webhook (public with signature check)
+    Route::post('webhooks/paystack', [PaystackWebhookController::class, 'handle'])
+        ->name('api.v1.webhooks.paystack');
+
     // Guest Auth routes (rate-limited)
     Route::prefix('auth')->group(function () {
         Route::post('google', [AuthController::class, 'google'])
@@ -48,6 +54,7 @@ Route::prefix('v1')->group(function () {
         Route::post('jobs', [JobController::class, 'store']);
         Route::get('jobs/{job}', [JobController::class, 'show']);
         Route::post('jobs/{job}/cancel', [JobController::class, 'cancel']);
+        Route::post('jobs/{job}/pay', [PaymentController::class, 'pay']);
 
         // Rider Application & Profile
         Route::prefix('rider')->group(function () {
