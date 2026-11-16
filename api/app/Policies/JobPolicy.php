@@ -70,4 +70,40 @@ class JobPolicy
             \App\Enums\JobStatus::AT_DEPOT,
         ], true);
     }
+
+    /**
+     * Determine whether the rider can update the job's progress status.
+     */
+    public function updateRiderStatus(User $user, Job $job): bool
+    {
+        if ($user->role === UserRole::ADMIN) {
+            return true;
+        }
+
+        return $user->role === UserRole::RIDER && $job->rider_id === $user->id;
+    }
+
+    /**
+     * Determine whether the rider can upload proof photos for the job.
+     */
+    public function uploadPhoto(User $user, Job $job): bool
+    {
+        if ($user->role === UserRole::ADMIN) {
+            return true;
+        }
+
+        return $user->role === UserRole::RIDER && $job->rider_id === $user->id;
+    }
+
+    /**
+     * Determine whether the rider can verify the delivery PIN.
+     */
+    public function verifyPin(User $user, Job $job): bool
+    {
+        if ($user->role === UserRole::ADMIN) {
+            return true;
+        }
+
+        return $user->role === UserRole::RIDER && $job->rider_id === $user->id;
+    }
 }

@@ -102,3 +102,4 @@ class RiderApprovalTest extends TestCase
         $response->assertForbidden();
     }
 }
+

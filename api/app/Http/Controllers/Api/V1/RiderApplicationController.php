@@ -72,3 +72,4 @@ class RiderApplicationController extends Controller
         ], Response::HTTP_OK);
     }
 }
+

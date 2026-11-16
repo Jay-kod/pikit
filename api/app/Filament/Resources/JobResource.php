@@ -14,14 +14,16 @@ use Filament\Tables;
 use Filament\Tables\Actions\Action;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
+use UnitEnum;
+use BackedEnum;
 
 class JobResource extends Resource
 {
     protected static ?string $model = Job::class;
 
-    protected static string | \BackedEnum | null $navigationIcon = 'heroicon-o-truck';
+    protected static string | BackedEnum | null $navigationIcon = 'heroicon-o-truck';
 
-    protected static string | \UnitEnum | null $navigationGroup = 'Operations';
+    protected static string | UnitEnum | null $navigationGroup = 'Operations';
 
     public static function table(Table $table): Table
     {
@@ -83,3 +85,4 @@ class JobResource extends Resource
         ];
     }
 }
+

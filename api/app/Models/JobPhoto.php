@@ -43,8 +43,12 @@ class JobPhoto extends Model
     /**
      * Get a temporary signed URL for secure viewing.
      */
-    public function getTemporaryUrl(int $minutes = 30): string
+    public function getTemporaryUrl(int $minutes = 60): string
     {
-        return Storage::disk('private')->temporaryUrl($this->path, now()->addMinutes($minutes));
+        return \Illuminate\Support\Facades\URL::temporarySignedRoute(
+            'api.v1.job-photos.show',
+            now()->addMinutes($minutes),
+            ['photo' => $this->id]
+        );
     }
 }

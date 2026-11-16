@@ -34,8 +34,8 @@ Rule: finish a phase before starting the next. Phase 0 runs **in parallel** with
 - [x] PriceCalculator plus `POST /quotes` with itemized price
 - [x] Customer request flow (depot, waybill, collector, drop-off, speed)
 - [x] Admin: approve riders, assign rider to job
-- [ ] Rider app: job list, status steps, photo proof
-- [ ] Delivery PIN flow
+- [x] Rider app: job list, status steps, photo proof
+- [x] Delivery PIN flow
 - [ ] Customer job timeline and history
 
 ## Phase 3: Payments, security and permissions

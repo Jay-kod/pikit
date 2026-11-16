@@ -2,10 +2,12 @@
 
 use App\Http\Controllers\Api\V1\AuthController;
 use App\Http\Controllers\Api\V1\JobController;
+use App\Http\Controllers\Api\V1\JobPhotoController;
 use App\Http\Controllers\Api\V1\ProfileController;
 use App\Http\Controllers\Api\V1\QuoteController;
 use App\Http\Controllers\Api\V1\ReferenceDataController;
 use App\Http\Controllers\Api\V1\RiderApplicationController;
+use App\Http\Controllers\Api\V1\RiderJobController;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -22,6 +24,11 @@ Route::prefix('v1')->group(function () {
     // Pricing Quotes (rate-limited)
     Route::post('quotes', [QuoteController::class, 'store'])
         ->middleware('throttle:30,1'); // 30 quotes per minute
+
+    // Signed photo view URL
+    Route::get('job-photos/{photo}', [JobPhotoController::class, 'show'])
+        ->name('api.v1.job-photos.show')
+        ->middleware('signed');
 
     // Guest Auth routes (rate-limited)
     Route::prefix('auth')->group(function () {
@@ -46,6 +53,15 @@ Route::prefix('v1')->group(function () {
             Route::post('apply', [RiderApplicationController::class, 'apply']);
             Route::get('profile', [RiderApplicationController::class, 'profile']);
             Route::patch('availability', [RiderApplicationController::class, 'toggleAvailability']);
+
+            // Rider Assigned Jobs & Lifecycle
+            Route::prefix('jobs')->group(function () {
+                Route::get('/', [RiderJobController::class, 'index']);
+                Route::get('{job}', [RiderJobController::class, 'show']);
+                Route::post('{job}/status', [RiderJobController::class, 'updateStatus']);
+                Route::post('{job}/photos', [RiderJobController::class, 'uploadPhoto']);
+                Route::post('{job}/verify-pin', [RiderJobController::class, 'verifyPin']);
+            });
         });
     });
 });

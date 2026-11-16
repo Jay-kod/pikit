@@ -38,6 +38,7 @@ class JobResource extends JsonResource
             'total_kobo' => (int) $this->total_kobo,
             // PIN is only visible to the customer and admin
             'delivery_pin' => $this->when($isOwnerOrAdmin, $this->delivery_pin),
+            'photos' => JobPhotoResource::collection($this->whenLoaded('photos')),
             'price_lines' => JobPriceLineResource::collection($this->whenLoaded('priceLines')),
             'status_history' => JobStatusHistoryResource::collection($this->whenLoaded('statusHistory')),
             'delivered_at' => $this->delivered_at?->toISOString(),

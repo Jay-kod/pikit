@@ -13,14 +13,16 @@ use Filament\Tables\Actions\Action;
 use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
+use UnitEnum;
+use BackedEnum;
 
 class RiderResource extends Resource
 {
     protected static ?string $model = Rider::class;
 
-    protected static string | \BackedEnum | null $navigationIcon = 'heroicon-o-identification';
+    protected static string | BackedEnum | null $navigationIcon = 'heroicon-o-identification';
 
-    protected static string | \UnitEnum | null $navigationGroup = 'Operations';
+    protected static string | UnitEnum | null $navigationGroup = 'Operations';
 
     public static function table(Table $table): Table
     {
@@ -82,3 +84,4 @@ class RiderResource extends Resource
         ];
     }
 }
+
