@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Api\V1\AuthController;
+use App\Http\Controllers\Api\V1\JobController;
 use App\Http\Controllers\Api\V1\ProfileController;
 use App\Http\Controllers\Api\V1\QuoteController;
 use App\Http\Controllers\Api\V1\ReferenceDataController;
@@ -33,5 +34,10 @@ Route::prefix('v1')->group(function () {
 
         Route::get('me', [ProfileController::class, 'show']);
         Route::patch('me', [ProfileController::class, 'update']);
+
+        // Customer Jobs
+        Route::get('jobs', [JobController::class, 'index']);
+        Route::post('jobs', [JobController::class, 'store']);
+        Route::get('jobs/{job}', [JobController::class, 'show']);
     });
 });
