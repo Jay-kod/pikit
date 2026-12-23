@@ -924,8 +924,10 @@ class AccountFeaturesTest extends TestCase
     {
         Storage::fake('private');
         $customer = User::factory()->create();
-        $riderUser = User::factory()->create([
-            'role' => UserRole::RIDER,
+        // Pending riders created by an admin start with users.role = customer until approved,
+        // while having an associated riders row in the database.
+        $pendingRiderUser = User::factory()->create([
+            'role' => UserRole::CUSTOMER,
             'email_verified_at' => now(),
         ]);
         $admin = User::factory()->create([
@@ -937,8 +939,11 @@ class AccountFeaturesTest extends TestCase
             ->store('kyc/'.$customer->id, 'private');
         $riderPath = UploadedFile::fake()->create('rider-id.pdf', 100, 'application/pdf')
             ->store('riders/ids', 'private');
+        $riderKycPath = UploadedFile::fake()->create('rider-nin.pdf', 100, 'application/pdf')
+            ->store('kyc/'.$pendingRiderUser->id, 'private');
 
-        $customer->kycSubmissions()->create([
+        $customerSubmission = $customer->kycSubmissions()->create([
+            'subject_role' => 'customer',
             'id_type' => 'nin',
             'id_number' => '12345678901',
             'id_number_digest' => hash_hmac('sha256', '12345678901', (string) config('app.key')),
@@ -948,23 +953,53 @@ class AccountFeaturesTest extends TestCase
             'consent_version' => 'v1',
         ]);
 
-        Rider::factory()->create([
-            'user_id' => $riderUser->id,
+        $rider = Rider::factory()->create([
+            'user_id' => $pendingRiderUser->id,
             'status' => 'pending',
             'id_document_path' => $riderPath,
             'guarantor_name' => 'Amina Bello',
             'guarantor_phone' => '08012345678',
         ]);
 
+        $riderKycSubmission = $pendingRiderUser->kycSubmissions()->create([
+            'subject_role' => 'rider',
+            'id_type' => 'nin',
+            'id_number' => '98765455652',
+            'id_number_digest' => hash_hmac('sha256', '98765455652', (string) config('app.key')),
+            'document_path' => $riderKycPath,
+            'status' => 'pending',
+            'consented_at' => now(),
+            'consent_version' => 'v1',
+        ]);
+
         $response = $this->actingAs($admin)
             ->getJson('/admin/api/sections/kyc')
             ->assertOk()
+            ->assertJsonCount(1, 'rows')
+            ->assertJsonCount(1, 'rider_rows')
+            ->assertJsonPath('rows.0.id', $customerSubmission->id)
             ->assertJsonPath('rows.0.clearance_type', 'customer')
+            ->assertJsonPath('rows.0.clearance_code', KycSubmission::clearanceCodeFor($customerSubmission->id, 'customer'))
+            ->assertJsonPath('rider_rows.0.id', $rider->id)
             ->assertJsonPath('rider_rows.0.clearance_type', 'rider')
+            ->assertJsonPath('rider_rows.0.clearance_code', KycSubmission::clearanceCodeFor($riderKycSubmission->id, 'rider'))
+            ->assertJsonPath('rider_rows.0.kyc_submission_id', $riderKycSubmission->id)
+            ->assertJsonPath('rider_rows.0.kyc_id_last_four', '5652')
             ->assertJsonPath('rider_rows.0.document_available', true)
             ->assertJsonPath('summary.customer_pending', 1)
             ->assertJsonPath('summary.rider_pending', 1);
 
         $this->assertNotEmpty($response->json('rider_rows.0.id_document_url'));
+
+        $this->withSession(['admin.totp.step_up' => [
+            'admin_id' => $admin->id,
+            'purpose' => 'kyc:'.$riderKycSubmission->id,
+            'expires_at' => now()->addMinute()->timestamp,
+        ]])
+            ->getJson('/admin/api/kyc/'.$riderKycSubmission->id)
+            ->assertOk()
+            ->assertJsonPath('submission.clearance_type', 'rider')
+            ->assertJsonPath('submission.clearance_code', KycSubmission::clearanceCodeFor($riderKycSubmission->id, 'rider'))
+            ->assertJsonPath('submission.rider_profile.id', $rider->id);
     }
 }

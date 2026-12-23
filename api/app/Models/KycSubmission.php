@@ -11,6 +11,8 @@ class KycSubmission extends Model
 
     protected $fillable = [
         'user_id',
+        'subject_role',
+        'clearance_code',
         'id_type',
         'id_number',
         'id_number_digest',
@@ -23,6 +25,34 @@ class KycSubmission extends Model
         'reviewed_by',
         'reviewed_at',
     ];
+
+    public static function clearanceCodeFor(int $id, string $subjectRole): string
+    {
+        $prefix = $subjectRole === 'rider' ? 'RID-KYC-' : 'CUS-KYC-';
+
+        return $prefix.str_pad((string) $id, 4, '0', STR_PAD_LEFT);
+    }
+
+    public function resolvedSubjectRole(): string
+    {
+        if ($this->subject_role === 'rider' || $this->user?->isRiderAccount()) {
+            return 'rider';
+        }
+
+        return 'customer';
+    }
+
+    public function resolvedClearanceCode(): string
+    {
+        $subjectRole = $this->resolvedSubjectRole();
+        $expectedPrefix = $subjectRole === 'rider' ? 'RID-KYC-' : 'CUS-KYC-';
+
+        if (is_string($this->clearance_code) && str_starts_with($this->clearance_code, $expectedPrefix)) {
+            return $this->clearance_code;
+        }
+
+        return self::clearanceCodeFor((int) $this->id, $subjectRole);
+    }
 
     protected function casts(): array
     {

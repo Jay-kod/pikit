@@ -2510,10 +2510,18 @@ onUnmounted(() => {
                         <div>
                             <div class="kyc-review-kicker-row">
                                 <p class="admin-kicker">Google Authenticator-protected identity record</p>
-                                <span class="kyc-role-badge kyc-role-customer">Customer clearance</span>
+                                <span class="kyc-role-badge" :class="kycReview?.clearance_type === 'rider' ? 'kyc-role-rider' : 'kyc-role-customer'">
+                                    {{ kycReview?.clearance_type === 'rider' ? 'Rider clearance' : 'Customer clearance' }}
+                                </span>
+                                <span v-if="kycReview?.clearance_code" class="kyc-code-pill">{{ kycReview.clearance_code }}</span>
                             </div>
                             <h1 id="kyc-review-title">{{ kycReview?.customer?.name || 'Loading identity review' }}</h1>
-                            <p v-if="kycReview" class="admin-muted">{{ kycReview.customer.email }} · {{ kycReview.customer.phone || 'No phone' }}</p>
+                            <p v-if="kycReview" class="admin-muted">
+                                {{ kycReview.customer.email }} · {{ kycReview.customer.phone || 'No phone' }}
+                                <template v-if="kycReview.rider_profile">
+                                    · Rider ({{ kycReview.rider_profile.vehicle ? kycReview.rider_profile.vehicle.toUpperCase() : 'NO VEHICLE' }} · {{ kycReview.rider_profile.status }})
+                                </template>
+                            </p>
                         </div>
                         <button type="button" class="admin-button" @click="closeKycReview">← Back</button>
                     </div>
@@ -3283,6 +3291,7 @@ onUnmounted(() => {
                                     </div>
                                 </div>
                                 <div class="kyc-heading-badges">
+                                    <span v-if="row.clearance_code" class="kyc-code-pill">{{ row.clearance_code }}</span>
                                     <span class="kyc-role-badge kyc-role-customer">Customer clearance</span>
                                     <span class="admin-badge" :class="statusClass(row.status)">{{ formatValue(row.status, { key: 'status' }) }}</span>
                                 </div>
@@ -3324,7 +3333,7 @@ onUnmounted(() => {
                         </article>
                     </div>
                     <div v-else-if="kycClearanceTab === 'rider' && filteredKycRows.length" class="kyc-review-list">
-                        <article v-for="row in filteredKycRows" :key="`rider-${row.id}`" class="admin-card kyc-submission-card kyc-card-rider">
+                        <article v-for="row in filteredKycRows" :key="row.kyc_submission_id ? `rider-kyc-${row.kyc_submission_id}` : `rider-${row.id}`" class="admin-card kyc-submission-card kyc-card-rider">
                             <div class="kyc-submission-heading">
                                 <div class="kyc-customer">
                                     <span class="kyc-customer-avatar kyc-avatar-rider" aria-hidden="true">{{ (row.rider || 'R').trim().slice(0, 1).toUpperCase() }}</span>
@@ -3334,8 +3343,9 @@ onUnmounted(() => {
                                     </div>
                                 </div>
                                 <div class="kyc-heading-badges">
+                                    <span v-if="row.clearance_code" class="kyc-code-pill">{{ row.clearance_code }}</span>
                                     <span class="kyc-role-badge kyc-role-rider">Rider clearance</span>
-                                    <span class="admin-badge" :class="statusClass(row.status)">{{ formatValue(row.status, { key: 'status' }) }}</span>
+                                    <span class="admin-badge" :class="statusClass(row.kyc_status === 'pending' && row.status !== 'pending' ? row.kyc_status : row.status)">{{ formatValue(row.status, { key: 'status' }) }}</span>
                                 </div>
                             </div>
                             <dl class="kyc-submission-details kyc-rider-details">
@@ -3355,35 +3365,61 @@ onUnmounted(() => {
                                     <dt>Submitted</dt>
                                     <dd>{{ formatValue(row.submitted_at, { key: 'submitted_at' }) }}</dd>
                                 </div>
+                                <div v-if="row.kyc_submission_id" class="kyc-rider-id-row">
+                                    <dt>Submitted rider ID</dt>
+                                    <dd>{{ row.kyc_id_type.toUpperCase() }} · Ending {{ row.kyc_id_last_four }} · {{ formatValue(row.kyc_status, { key: 'status' }) }}</dd>
+                                </div>
                             </dl>
                             <div class="kyc-submission-footer">
-                                <span class="admin-muted">{{ row.document_available ? 'Rider ID document on file.' : 'No ID document uploaded.' }}</span>
+                                <span class="admin-muted">
+                                    {{
+                                        row.kyc_submission_id
+                                            ? (row.kyc_document_available ? 'Rider ID submission ready for TOTP review.' : 'Rider ID document is unavailable.')
+                                            : (row.document_available ? 'Rider onboarding ID document on file.' : 'No ID document uploaded.')
+                                    }}
+                                </span>
                                 <div class="kyc-submission-actions">
+                                    <button
+                                        v-if="row.kyc_submission_id && row.kyc_document_available"
+                                        class="admin-button"
+                                        :class="{ 'admin-button-primary': row.kyc_status === 'pending' }"
+                                        type="button"
+                                        @click="openKycReview({ id: row.kyc_submission_id, customer: row.rider, status: row.kyc_status, clearance_type: 'rider' })"
+                                    >{{ row.kyc_status === 'pending' ? 'Review rider ID' : 'View rider ID' }} <span aria-hidden="true">→</span></button>
+                                    <button
+                                        v-else-if="row.kyc_submission_id && row.kyc_status === 'pending'"
+                                        class="admin-button admin-button-danger"
+                                        type="button"
+                                        @click="openAction('kyc.request-document', { id: row.kyc_submission_id, customer: row.rider })"
+                                    >Request replacement <span aria-hidden="true">→</span></button>
                                     <a
                                         v-if="row.id_document_url"
                                         class="admin-button"
                                         :href="row.id_document_url"
                                         target="_blank"
                                         rel="noopener noreferrer"
-                                    >View ID document ↗</a>
-                                    <button
-                                        v-if="row.status !== 'approved' && row.email_verified"
-                                        class="admin-button admin-button-primary"
-                                        type="button"
-                                        @click="runAction('rider.approve', row.id, {})"
-                                    >{{ row.status === 'suspended' ? 'Restore clearance' : 'Approve clearance' }} <span aria-hidden="true">→</span></button>
-                                    <button
-                                        v-else-if="row.status === 'pending' && !row.email_verified"
-                                        class="admin-button"
-                                        type="button"
-                                        disabled
-                                    >Verify email first</button>
-                                    <button
-                                        v-if="row.status !== 'suspended'"
-                                        class="admin-button admin-button-danger"
-                                        type="button"
-                                        @click="openAction('rider.suspend', row)"
-                                    >Suspend</button>
+                                    >View onboarding ID ↗</a>
+                                    <template v-if="row.has_rider_record !== false">
+                                        <button
+                                            v-if="row.status !== 'approved' && row.email_verified"
+                                            class="admin-button"
+                                            :class="{ 'admin-button-primary': !row.kyc_submission_id || row.kyc_status !== 'pending' }"
+                                            type="button"
+                                            @click="runAction('rider.approve', row.id, {})"
+                                        >{{ row.status === 'suspended' ? 'Restore clearance' : 'Approve clearance' }} <span aria-hidden="true">→</span></button>
+                                        <button
+                                            v-else-if="row.status === 'pending' && !row.email_verified"
+                                            class="admin-button"
+                                            type="button"
+                                            disabled
+                                        >Verify email first</button>
+                                        <button
+                                            v-if="row.status !== 'suspended'"
+                                            class="admin-button admin-button-danger"
+                                            type="button"
+                                            @click="openAction('rider.suspend', row)"
+                                        >Suspend</button>
+                                    </template>
                                 </div>
                             </div>
                         </article>
@@ -4395,6 +4431,8 @@ onUnmounted(() => {
 .kyc-role-badge { display: inline-flex; align-items: center; border-radius: 999px; padding: .18rem .52rem; font-size: .66rem; font-weight: 750; letter-spacing: .02em; white-space: nowrap; }
 .kyc-role-customer { border: 1px solid color-mix(in srgb, var(--admin-primary) 34%, transparent); background: color-mix(in srgb, var(--admin-primary) 12%, transparent); color: var(--admin-primary); }
 .kyc-role-rider { border: 1px solid color-mix(in srgb, #38bdf8 40%, transparent); background: color-mix(in srgb, #38bdf8 12%, transparent); color: #38bdf8; }
+.kyc-code-pill { display: inline-flex; align-items: center; border-radius: 999px; border: 1px solid var(--admin-border); background: var(--admin-surface-raised); padding: .18rem .52rem; color: var(--admin-muted); font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: .64rem; font-weight: 700; letter-spacing: .03em; white-space: nowrap; }
+.kyc-rider-id-row { grid-column: 1 / -1; }
 :root[data-theme='light'] .kyc-role-rider,
 :root[data-theme='light'] .kyc-tab-pending-rider { color: #0369a1; }
 .kyc-customer { display: flex; min-width: 0; align-items: center; gap: .7rem; }

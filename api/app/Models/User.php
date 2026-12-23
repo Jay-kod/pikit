@@ -124,6 +124,17 @@ class User extends Authenticatable implements MustVerifyEmailContract
         return $this->hasOne(Rider::class);
     }
 
+    public function isRiderAccount(): bool
+    {
+        if ($this->role === UserRole::RIDER) {
+            return true;
+        }
+
+        return $this->relationLoaded('riderProfile')
+            ? $this->riderProfile !== null
+            : $this->riderProfile()->exists();
+    }
+
     public function customerJobs(): HasMany
     {
         return $this->hasMany(Job::class, 'customer_id');

@@ -120,11 +120,14 @@ class KycSubmissionController extends Controller
 
         $consentedAt = now();
         $consentVersion = KycSubmission::CONSENT_VERSION;
+        $subjectRole = $user->isRiderAccount() ? 'rider' : 'customer';
 
         try {
-            [$submission, $submissionEvent] = DB::transaction(function () use ($data, $digest, $path, $documentSha256, $user, $existing, $consentedAt, $consentVersion, $auditLogger): array {
+            [$submission, $submissionEvent] = DB::transaction(function () use ($data, $digest, $path, $documentSha256, $user, $existing, $consentedAt, $consentVersion, $subjectRole, $auditLogger): array {
                 if ($existing && $existing->user_id === $user->id) {
                     $existing->update([
+                        'subject_role' => $subjectRole,
+                        'clearance_code' => KycSubmission::clearanceCodeFor((int) $existing->id, $subjectRole),
                         'id_type' => $data['id_type'],
                         'id_number' => $data['id_number'],
                         'document_path' => $path,
@@ -140,6 +143,7 @@ class KycSubmissionController extends Controller
                     $submission = $existing->fresh();
                 } else {
                     $submission = $user->kycSubmissions()->create([
+                        'subject_role' => $subjectRole,
                         'id_type' => $data['id_type'],
                         'id_number' => $data['id_number'],
                         'id_number_digest' => $digest,
@@ -149,6 +153,10 @@ class KycSubmissionController extends Controller
                         'consented_at' => $consentedAt,
                         'consent_version' => $consentVersion,
                     ]);
+
+                    $submission->forceFill([
+                        'clearance_code' => KycSubmission::clearanceCodeFor((int) $submission->id, $subjectRole),
+                    ])->save();
                 }
 
                 $submissionEvent = $auditLogger->record($user, 'kyc.submitted', $submission, null, [

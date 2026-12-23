@@ -1000,15 +1000,24 @@ class AdminDataController
 
     private function kyc(): array
     {
-        $customerRows = KycSubmission::query()
-            ->with('user:id,name,email')
+        $submissions = KycSubmission::query()
+            ->with([
+                'user:id,name,email,phone,role,email_verified_at',
+                'user.riderProfile:id,user_id',
+            ])
             ->orderByRaw("CASE WHEN status = 'pending' THEN 0 ELSE 1 END")
             ->latest()
-            ->limit(200)
-            ->get()
+            ->limit(400)
+            ->get();
+
+        $customerRows = $submissions
+            ->filter(fn (KycSubmission $submission): bool => $submission->resolvedSubjectRole() === 'customer')
+            ->take(200)
             ->map(fn (KycSubmission $submission): array => [
                 'id' => $submission->id,
                 'clearance_type' => 'customer',
+                'account_role' => 'customer',
+                'clearance_code' => $submission->resolvedClearanceCode(),
                 'customer' => $submission->user?->name,
                 'email' => $submission->user?->email,
                 'id_type' => $submission->id_type,
@@ -1019,20 +1028,34 @@ class AdminDataController
             ])
             ->values();
 
-        $riderRows = Rider::query()
-            ->with('user:id,name,email,phone,email_verified_at')
+        $riders = Rider::query()
+            ->with([
+                'user:id,name,email,phone,role,email_verified_at',
+                'user.kycSubmissions' => fn ($query) => $query->latest('id'),
+            ])
             ->orderByRaw("CASE WHEN status = 'pending' THEN 0 ELSE 1 END")
             ->latest()
             ->limit(200)
-            ->get()
+            ->get();
+
+        $riderUserIds = $riders->pluck('user_id')->map(fn ($id): int => (int) $id)->all();
+
+        $riderRows = $riders
             ->map(function (Rider $rider): array {
                 $documentAvailable = filled($rider->id_document_path)
                     && Storage::disk('private')->exists($rider->id_document_path);
+                $latestKyc = $rider->user?->kycSubmissions?->first();
 
                 return [
                     'id' => $rider->id,
                     'user_id' => $rider->user_id,
+                    'has_rider_record' => true,
                     'clearance_type' => 'rider',
+                    'account_role' => 'rider',
+                    'db_user_role' => $rider->user?->role?->value,
+                    'clearance_code' => $latestKyc
+                        ? $latestKyc->resolvedClearanceCode()
+                        : 'RID-ONB-'.str_pad((string) $rider->id, 4, '0', STR_PAD_LEFT),
                     'rider' => $rider->user?->name,
                     'email' => $rider->user?->email,
                     'phone' => $rider->user?->phone,
@@ -1045,10 +1068,53 @@ class AdminDataController
                     'id_document_url' => $documentAvailable
                         ? URL::temporarySignedRoute('admin.riders.document', now()->addMinutes(15), ['rider' => $rider])
                         : null,
+                    'kyc_submission_id' => $latestKyc?->id,
+                    'kyc_status' => $latestKyc?->status,
+                    'kyc_id_type' => $latestKyc?->id_type,
+                    'kyc_id_last_four' => $latestKyc ? substr((string) $latestKyc->id_number, -4) : null,
+                    'kyc_document_available' => $latestKyc
+                        ? Storage::disk('private')->exists($latestKyc->document_path)
+                        : false,
+                    'kyc_submitted_at' => $latestKyc?->created_at?->toIso8601String(),
                     'submitted_at' => $rider->created_at?->toIso8601String(),
                     'approved_at' => $rider->approved_at?->toIso8601String(),
                 ];
-            })
+            });
+
+        $orphanRiderKycRows = $submissions
+            ->filter(fn (KycSubmission $submission): bool => $submission->resolvedSubjectRole() === 'rider'
+                && ! in_array((int) $submission->user_id, $riderUserIds, true))
+            ->map(fn (KycSubmission $submission): array => [
+                'id' => null,
+                'user_id' => $submission->user_id,
+                'has_rider_record' => false,
+                'clearance_type' => 'rider',
+                'account_role' => 'rider',
+                'db_user_role' => $submission->user?->role?->value,
+                'clearance_code' => $submission->resolvedClearanceCode(),
+                'rider' => $submission->user?->name,
+                'email' => $submission->user?->email,
+                'phone' => $submission->user?->phone,
+                'email_verified' => $submission->user?->email_verified_at !== null,
+                'vehicle' => null,
+                'guarantor_name' => null,
+                'guarantor_phone' => null,
+                'status' => $submission->status,
+                'document_available' => false,
+                'id_document_url' => null,
+                'kyc_submission_id' => $submission->id,
+                'kyc_status' => $submission->status,
+                'kyc_id_type' => $submission->id_type,
+                'kyc_id_last_four' => substr((string) $submission->id_number, -4),
+                'kyc_document_available' => Storage::disk('private')->exists($submission->document_path),
+                'kyc_submitted_at' => $submission->created_at?->toIso8601String(),
+                'submitted_at' => $submission->created_at?->toIso8601String(),
+                'approved_at' => null,
+            ]);
+
+        $combinedRiderRows = $riderRows
+            ->concat($orphanRiderKycRows)
+            ->take(200)
             ->values();
 
         return [
@@ -1062,12 +1128,14 @@ class AdminDataController
                 ['key' => 'submitted_at', 'label' => 'Submitted'],
             ],
             'rows' => $customerRows,
-            'rider_rows' => $riderRows,
+            'rider_rows' => $combinedRiderRows,
             'summary' => [
                 'customer_total' => $customerRows->count(),
                 'customer_pending' => $customerRows->where('status', 'pending')->count(),
-                'rider_total' => $riderRows->count(),
-                'rider_pending' => $riderRows->where('status', 'pending')->count(),
+                'rider_total' => $combinedRiderRows->count(),
+                'rider_pending' => $combinedRiderRows
+                    ->filter(fn (array $row): bool => ($row['status'] ?? null) === 'pending' || ($row['kyc_status'] ?? null) === 'pending')
+                    ->count(),
             ],
         ];
     }
@@ -1148,6 +1216,7 @@ class AdminDataController
             ],
             'rows' => User::query()
                 ->where('role', UserRole::CUSTOMER->value)
+                ->whereDoesntHave('riderProfile')
                 ->select([
                     'id',
                     'name',

@@ -26,7 +26,12 @@ class AdminKycController extends Controller
         KycSecurityCheckService $securityChecks,
     ): JsonResponse {
         $this->authorizeReview($request, $submission);
-        $submission->load('user:id,name,email,phone');
+        $submission->load([
+            'user:id,name,email,phone,role',
+            'user.riderProfile:id,user_id,status,vehicle_type,guarantor_name,guarantor_phone',
+        ]);
+        $subjectRole = $submission->resolvedSubjectRole();
+        $clearanceCode = $submission->resolvedClearanceCode();
         $auditLogger->record($request->user(), 'kyc.record_viewed', $submission, null, [
             'status' => $submission->status,
         ]);
@@ -34,14 +39,26 @@ class AdminKycController extends Controller
             'status' => $submission->status,
         ]);
 
+        $riderProfile = $submission->user?->riderProfile;
+
         return response()->json([
             'submission' => [
                 'id' => $submission->id,
+                'clearance_type' => $subjectRole,
+                'account_role' => $subjectRole,
+                'clearance_code' => $clearanceCode,
                 'customer' => [
                     'name' => $submission->user->name,
                     'email' => $submission->user->email,
                     'phone' => $submission->user->phone,
                 ],
+                'rider_profile' => $riderProfile ? [
+                    'id' => $riderProfile->id,
+                    'status' => $riderProfile->status?->value,
+                    'vehicle' => $riderProfile->vehicle_type?->value,
+                    'guarantor_name' => $riderProfile->guarantor_name,
+                    'guarantor_phone' => $riderProfile->guarantor_phone,
+                ] : null,
                 'id_type' => $submission->id_type,
                 'id_last_four' => substr((string) $submission->id_number, -4),
                 'id_number' => (string) $submission->id_number,
