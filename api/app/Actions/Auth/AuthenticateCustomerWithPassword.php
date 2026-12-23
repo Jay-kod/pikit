@@ -19,7 +19,7 @@ class AuthenticateCustomerWithPassword
     /**
      * @return array<string, mixed>
      */
-    public function execute(string $email, string $password, ?string $deviceName = 'web'): array
+    public function execute(string $email, string $password, ?string $deviceName = 'web', ?string $accountType = null): array
     {
         $user = User::query()->where('email', strtolower(trim($email)))->first();
 
@@ -36,6 +36,20 @@ class AuthenticateCustomerWithPassword
 
         if ($user->status !== UserStatus::ACTIVE) {
             throw new AuthorizationException('This account is suspended. Contact support to restore access.');
+        }
+
+        $isRiderAccount = $user->role === UserRole::RIDER || $user->riderProfile()->exists();
+
+        if ($accountType === 'rider' && ! $isRiderAccount) {
+            throw ValidationException::withMessages([
+                'email' => ['This account is not a rider account. Switch to the Customer tab to sign in.'],
+            ]);
+        }
+
+        if ($accountType === 'customer' && $isRiderAccount) {
+            throw ValidationException::withMessages([
+                'email' => ['This is a rider account. Switch to the Rider tab to sign in.'],
+            ]);
         }
 
         if (! $user->hasVerifiedEmail()) {

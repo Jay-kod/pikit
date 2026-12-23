@@ -3,14 +3,63 @@
     <div class="pt-8">
       <img src="/pikit-mark.svg" alt="Pikit" class="mb-5 h-14 w-14 rounded-2xl shadow-md shadow-emerald-900/15">
       <h1 class="text-2xl font-extrabold tracking-tight text-gray-900 dark:text-gray-100">
-        {{ mode === 'register' ? 'Create your Pikit account' : mode === 'forgot' ? 'Reset your password' : 'Sign in to Pikit' }}
+        {{
+          mode === 'register'
+            ? 'Create your customer account'
+            : mode === 'forgot'
+              ? 'Reset your password'
+              : accountType === 'rider'
+                ? 'Rider sign in'
+                : 'Sign in to Pikit'
+        }}
       </h1>
       <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
-        {{ mode === 'register' ? 'Use your email and a password. We will verify your address.' : mode === 'forgot' ? 'Enter your email and we will send a secure reset link.' : 'Use your email or continue with Google.' }}
+        {{
+          mode === 'register'
+            ? 'Customer registration only. Rider accounts are created by Pikit administrators.'
+            : mode === 'forgot'
+              ? 'Enter your email and we will send a secure reset link.'
+              : accountType === 'rider'
+                ? 'Sign in with the rider credentials created by Pikit operations.'
+                : 'Use your customer email or continue with Google.'
+        }}
       </p>
     </div>
 
     <div class="my-auto py-6">
+      <div
+        v-if="mode === 'login'"
+        class="mb-4 grid grid-cols-2 gap-1.5 rounded-2xl border border-gray-200 bg-gray-100 p-1.5 dark:border-gray-800 dark:bg-gray-900"
+        role="tablist"
+        aria-label="Sign-in account type"
+      >
+        <button
+          type="button"
+          role="tab"
+          :aria-selected="accountType === 'customer'"
+          :disabled="isLoading"
+          class="min-h-10 rounded-xl px-3 py-2 text-xs font-bold transition"
+          :class="accountType === 'customer'
+            ? 'bg-white text-emerald-800 shadow-sm dark:bg-gray-800 dark:text-emerald-300'
+            : 'text-gray-600 hover:text-gray-900 dark:text-gray-400 dark:hover:text-gray-200'"
+          @click="selectAccountType('customer')"
+        >
+          Customer
+        </button>
+        <button
+          type="button"
+          role="tab"
+          :aria-selected="accountType === 'rider'"
+          :disabled="isLoading"
+          class="min-h-10 rounded-xl px-3 py-2 text-xs font-bold transition"
+          :class="accountType === 'rider'
+            ? 'bg-white text-emerald-800 shadow-sm dark:bg-gray-800 dark:text-emerald-300'
+            : 'text-gray-600 hover:text-gray-900 dark:text-gray-400 dark:hover:text-gray-200'"
+          @click="selectAccountType('rider')"
+        >
+          Rider
+        </button>
+      </div>
       <div v-if="isOffline" class="mb-4 rounded-xl border border-amber-200 bg-amber-50 p-4 text-xs leading-relaxed text-amber-900 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-200" role="status">
         You are offline. Reconnect to sign in or create an account.
       </div>
@@ -135,19 +184,49 @@
         </div>
 
         <button type="submit" :disabled="isLoading || isOffline || (mode === 'register' && (form.password.length < 12 || passwordStrength < PASSWORD_STRENGTH_THRESHOLD || !passwordsMatch || !registrationConsent))" class="min-h-12 w-full rounded-xl bg-emerald-700 px-4 py-3 text-sm font-bold text-white disabled:cursor-not-allowed disabled:opacity-50">
-          {{ loadingAction === 'email' ? 'Signing in...' : loadingAction === 'register' ? 'Creating account...' : loadingAction === 'forgot' ? 'Sending link...' : mode === 'register' ? 'Create account' : mode === 'forgot' ? 'Send reset link' : 'Sign in with email' }}
+          {{
+            loadingAction === 'email'
+              ? 'Signing in...'
+              : loadingAction === 'register'
+                ? 'Creating account...'
+                : loadingAction === 'forgot'
+                  ? 'Sending link...'
+                  : mode === 'register'
+                    ? 'Create customer account'
+                    : mode === 'forgot'
+                      ? 'Send reset link'
+                      : accountType === 'rider'
+                        ? 'Sign in as rider'
+                        : 'Sign in as customer'
+          }}
         </button>
       </form>
 
       <div v-if="mode === 'login'" class="mt-4 flex items-center justify-between gap-3 text-xs">
-        <button type="button" class="font-semibold text-emerald-800 dark:text-emerald-300" :disabled="isLoading" @click="switchMode('register')">Create account</button>
+        <button
+          v-if="accountType === 'customer'"
+          type="button"
+          class="font-semibold text-emerald-800 dark:text-emerald-300"
+          :disabled="isLoading"
+          @click="switchMode('register')"
+        >
+          Create account
+        </button>
+        <span v-else class="text-[11px] text-gray-500 dark:text-gray-400">Admin-issued credentials only</span>
         <button type="button" class="font-semibold text-gray-600 dark:text-gray-300" :disabled="isLoading" @click="switchMode('forgot')">Forgot password?</button>
       </div>
       <button v-else type="button" class="mt-4 w-full py-2 text-xs font-semibold text-gray-600 dark:text-gray-300" :disabled="isLoading" @click="switchMode('login')">
         Back to sign in
       </button>
 
-      <div v-if="mode === 'login'" class="mt-5">
+      <div
+        v-if="mode === 'login' && accountType === 'rider'"
+        class="mt-5 rounded-xl border border-emerald-100 bg-emerald-50/70 p-3.5 text-[11px] leading-relaxed text-emerald-950 dark:border-emerald-900/60 dark:bg-emerald-950/30 dark:text-emerald-200"
+      >
+        Rider accounts cannot be self-registered. Contact Pikit operations if you have not received your rider login details.
+      </div>
+
+      <div v-if="mode === 'login' && accountType === 'customer'" class="mt-5">
         <div class="flex items-center gap-3">
           <span class="h-px flex-1 bg-gray-200 dark:bg-gray-800"></span>
           <span class="text-[10px] font-semibold uppercase tracking-wide text-gray-400">or</span>
@@ -190,6 +269,7 @@ const router = useRouter();
 const authStore = useAuthStore();
 const showTestLogin = isLocalTestLoginEnabled;
 const mode = ref('login');
+const accountType = ref('customer');
 const isLoading = ref(false);
 const loadingAction = ref(null);
 const isOffline = ref(!navigator.onLine);
@@ -226,8 +306,23 @@ onUnmounted(() => {
   window.removeEventListener('offline', updateOnlineState);
 });
 
+function selectAccountType(nextType) {
+  if (accountType.value === nextType) return;
+  accountType.value = nextType;
+  errorMessage.value = '';
+  successMessage.value = '';
+  form.password = '';
+  form.passwordConfirmation = '';
+  if (nextType === 'rider' && mode.value === 'register') {
+    mode.value = 'login';
+  }
+}
+
 function switchMode(nextMode) {
   mode.value = nextMode;
+  if (nextMode === 'register') {
+    accountType.value = 'customer';
+  }
   errorMessage.value = '';
   successMessage.value = '';
   registrationConsent.value = false;
@@ -279,7 +374,10 @@ async function handleEmailSubmit() {
     return;
   }
 
-  await signIn(() => authStore.loginWithEmail(form.email, form.password, rememberMe.value), 'email');
+  await signIn(
+    () => authStore.loginWithEmail(form.email, form.password, rememberMe.value, accountType.value),
+    'email',
+  );
 }
 
 async function handleGoogleSignIn() {

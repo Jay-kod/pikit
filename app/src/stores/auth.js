@@ -26,7 +26,12 @@ export const useAuthStore = defineStore('auth', () => {
 
   const isAuthenticated = computed(() => !!token.value);
   const isProfileComplete = computed(() => !!user.value?.profile_completed_at);
-  const isRider = computed(() => user.value?.role === 'rider');
+  const isRider = computed(() =>
+    user.value?.role === 'rider'
+    || Boolean(user.value?.is_rider)
+    || Boolean(user.value?.has_rider_profile)
+  );
+  const riderStatus = computed(() => user.value?.rider_status || null);
   const isAdmin = computed(() => user.value?.role === 'admin');
 
   function setToken(newToken, rememberMe = false) {
@@ -137,8 +142,8 @@ export const useAuthStore = defineStore('auth', () => {
     return res;
   }
 
-  async function loginWithEmail(email, password, rememberMe = false) {
-    const res = await authService.loginWithEmail(email, password);
+  async function loginWithEmail(email, password, rememberMe = false, accountType = null) {
+    const res = await authService.loginWithEmail(email, password, accountType);
     if (res?.requires_email_verification) {
       setPendingEmailVerification({
         ...res,
@@ -256,6 +261,7 @@ export const useAuthStore = defineStore('auth', () => {
     isAuthenticated,
     isProfileComplete,
     isRider,
+    riderStatus,
     isAdmin,
     setToken,
     setUser,

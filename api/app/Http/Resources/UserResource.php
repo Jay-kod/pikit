@@ -2,6 +2,7 @@
 
 namespace App\Http\Resources;
 
+use App\Enums\RiderStatus;
 use App\Enums\UserRole;
 use App\Enums\UserStatus;
 use Illuminate\Http\Request;
@@ -21,6 +22,9 @@ class UserResource extends JsonResource
         $openRefundDetailsRequests = $this->refundDetailsRequests()
             ->where('status', 'requested')
             ->count();
+        $riderProfile = $this->relationLoaded('riderProfile')
+            ? $this->riderProfile
+            : $this->riderProfile()->first(['id', 'user_id', 'status', 'is_available']);
 
         return [
             'id' => $this->id,
@@ -47,6 +51,11 @@ class UserResource extends JsonResource
                 || $openRefundDetailsRequests > 0,
             'notification_preferences' => $this->notification_preferences ?? ['delivery_updates' => true],
             'role' => $this->role instanceof UserRole ? $this->role->value : (string) $this->role,
+            'has_rider_profile' => $riderProfile !== null,
+            'rider_status' => $riderProfile?->status instanceof RiderStatus
+                ? $riderProfile->status->value
+                : $riderProfile?->status,
+            'is_rider' => $this->role === UserRole::RIDER || $riderProfile !== null,
             'status' => $this->status instanceof UserStatus ? $this->status->value : (string) $this->status,
             'profile_completed_at' => $this->profile_completed_at?->toISOString(),
             'is_profile_complete' => $this->profile_completed_at !== null,

@@ -2,7 +2,10 @@
 
 namespace Tests\Feature\Auth;
 
+use App\Enums\RiderStatus;
 use App\Enums\UserRole;
+use App\Enums\VehicleType;
+use App\Models\Rider;
 use App\Models\User;
 use App\Notifications\CustomerAppNotification;
 use App\Notifications\EmailVerificationOtpNotification;
@@ -166,6 +169,174 @@ class EmailPasswordAuthTest extends TestCase
             ->assertJsonStructure(['token', 'user']);
 
         $this->assertNotNull($rider->fresh()->email_verified_at);
+    }
+
+    public function test_pending_admin_created_rider_exposes_rider_identity_while_regular_customer_does_not(): void
+    {
+        Notification::fake();
+
+        $pendingRiderUser = User::factory()->create([
+            'role' => UserRole::CUSTOMER,
+            'email' => 'pending.rider@example.com',
+            'password' => 'RiderPass123!',
+            'email_verified_at' => null,
+            'profile_completed_at' => now(),
+        ]);
+
+        Rider::factory()->create([
+            'user_id' => $pendingRiderUser->id,
+            'status' => RiderStatus::PENDING,
+            'is_available' => false,
+            'vehicle_type' => VehicleType::BIKE,
+        ]);
+
+        $customer = User::factory()->create([
+            'role' => UserRole::CUSTOMER,
+            'email' => 'regular.customer@example.com',
+            'password' => 'CustomerPass123!',
+            'email_verified_at' => now(),
+            'profile_completed_at' => now(),
+        ]);
+
+        $challenge = $this->postJson('/api/v1/auth/email/login', [
+            'email' => $pendingRiderUser->email,
+            'password' => 'RiderPass123!',
+        ])
+            ->assertOk()
+            ->assertJsonPath('requires_email_verification', true)
+            ->assertJsonPath('is_rider', true);
+
+        $verificationToken = $challenge->json('verification_token');
+
+        $this->postJson('/api/v1/auth/email/otp/send', [
+            'verification_token' => $verificationToken,
+        ])->assertOk();
+
+        $sentCode = null;
+        Notification::assertSentTo(
+            $pendingRiderUser,
+            EmailVerificationOtpNotification::class,
+            function (EmailVerificationOtpNotification $notification) use (&$sentCode): bool {
+                $sentCode = $notification->code;
+
+                return true;
+            },
+        );
+
+        $verifyResponse = $this->postJson('/api/v1/auth/email/otp/verify', [
+            'verification_token' => $verificationToken,
+            'code' => $sentCode,
+        ])
+            ->assertOk()
+            ->assertJsonPath('user.role', UserRole::CUSTOMER->value)
+            ->assertJsonPath('user.has_rider_profile', true)
+            ->assertJsonPath('user.rider_status', RiderStatus::PENDING->value)
+            ->assertJsonPath('user.is_rider', true);
+
+        $this->withToken($verifyResponse->json('token'))
+            ->getJson('/api/v1/me')
+            ->assertOk()
+            ->assertJsonPath('data.has_rider_profile', true)
+            ->assertJsonPath('data.rider_status', RiderStatus::PENDING->value)
+            ->assertJsonPath('data.is_rider', true);
+
+        $this->actingAs($customer, 'sanctum')
+            ->getJson('/api/v1/me')
+            ->assertOk()
+            ->assertJsonPath('data.has_rider_profile', false)
+            ->assertJsonPath('data.rider_status', null)
+            ->assertJsonPath('data.is_rider', false);
+    }
+
+    public function test_email_login_enforces_customer_and_rider_account_type_without_leaking_role_on_wrong_password(): void
+    {
+        $customer = User::factory()->create([
+            'role' => UserRole::CUSTOMER,
+            'email' => 'portal.customer@example.com',
+            'password' => 'CustomerPass123!',
+            'email_verified_at' => now(),
+        ]);
+
+        $pendingRider = User::factory()->create([
+            'role' => UserRole::CUSTOMER,
+            'email' => 'portal.pending.rider@example.com',
+            'password' => 'RiderPass123!',
+            'email_verified_at' => now(),
+        ]);
+        Rider::factory()->create([
+            'user_id' => $pendingRider->id,
+            'status' => RiderStatus::PENDING,
+            'vehicle_type' => VehicleType::BIKE,
+        ]);
+
+        $approvedRider = User::factory()->create([
+            'role' => UserRole::RIDER,
+            'email' => 'portal.approved.rider@example.com',
+            'password' => 'RiderPass123!',
+            'email_verified_at' => now(),
+        ]);
+        Rider::factory()->approved()->create([
+            'user_id' => $approvedRider->id,
+            'vehicle_type' => VehicleType::BIKE,
+        ]);
+
+        // Wrong password returns generic credentials error regardless of account_type.
+        $this->postJson('/api/v1/auth/email/login', [
+            'email' => $customer->email,
+            'password' => 'WrongPassword123!',
+            'account_type' => 'rider',
+        ])
+            ->assertUnprocessable()
+            ->assertJsonPath('errors.email.0', 'These credentials do not match our records.');
+
+        // Customer rejected on rider portal.
+        $this->postJson('/api/v1/auth/email/login', [
+            'email' => $customer->email,
+            'password' => 'CustomerPass123!',
+            'account_type' => 'rider',
+        ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['email'])
+            ->assertJsonMissingPath('token')
+            ->assertJsonMissingPath('requires_email_verification');
+
+        // Pending and approved riders rejected on customer portal.
+        $this->postJson('/api/v1/auth/email/login', [
+            'email' => $pendingRider->email,
+            'password' => 'RiderPass123!',
+            'account_type' => 'customer',
+        ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['email'])
+            ->assertJsonMissingPath('token');
+
+        $this->postJson('/api/v1/auth/email/login', [
+            'email' => $approvedRider->email,
+            'password' => 'RiderPass123!',
+            'account_type' => 'customer',
+        ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['email'])
+            ->assertJsonMissingPath('token');
+
+        // Matching portals succeed.
+        $this->postJson('/api/v1/auth/email/login', [
+            'email' => $customer->email,
+            'password' => 'CustomerPass123!',
+            'account_type' => 'customer',
+        ])->assertOk()->assertJsonStructure(['token']);
+
+        $this->postJson('/api/v1/auth/email/login', [
+            'email' => $pendingRider->email,
+            'password' => 'RiderPass123!',
+            'account_type' => 'rider',
+        ])->assertOk()->assertJsonPath('user.is_rider', true);
+
+        $this->postJson('/api/v1/auth/email/login', [
+            'email' => $approvedRider->email,
+            'password' => 'RiderPass123!',
+            'account_type' => 'rider',
+        ])->assertOk()->assertJsonPath('user.role', UserRole::RIDER->value);
     }
 
     public function test_otp_enforces_resend_cooldown_and_maximum_failed_attempts(): void

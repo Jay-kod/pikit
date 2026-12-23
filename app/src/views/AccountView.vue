@@ -474,7 +474,7 @@ onUnmounted(() => {
           </button>
         </section>
 
-        <section v-if="authStore.user.role === 'customer'" data-scroll-reveal class="space-y-2 rounded-2xl border border-rose-100 bg-rose-50/50 p-4 dark:border-rose-900/60 dark:bg-rose-950/20" aria-labelledby="account-deactivation-heading">
+        <section v-if="!authStore.isRider && authStore.user.role === 'customer'" data-scroll-reveal class="space-y-2 rounded-2xl border border-rose-100 bg-rose-50/50 p-4 dark:border-rose-900/60 dark:bg-rose-950/20" aria-labelledby="account-deactivation-heading">
           <h2 id="account-deactivation-heading" class="text-sm font-bold text-rose-900 dark:text-rose-200">Deactivate account</h2>
           <button
             type="button"

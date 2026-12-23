@@ -2,6 +2,7 @@
 import { onMounted, onUnmounted, ref, computed } from 'vue';
 import { useRouter } from 'vue-router';
 import { useRiderStore } from '../stores/rider';
+import { useAuthStore } from '../stores/auth';
 import { useActionNoticesStore } from '../stores/actionNotices';
 import LoadingState from '../components/common/LoadingState.vue';
 import EmptyState from '../components/common/EmptyState.vue';
@@ -10,6 +11,7 @@ import OfflineState from '../components/common/OfflineState.vue';
 
 const router = useRouter();
 const riderStore = useRiderStore();
+const authStore = useAuthStore();
 const actionNotices = useActionNoticesStore();
 
 const isOffline = ref(!navigator.onLine);
@@ -21,6 +23,10 @@ const isTogglingAvailability = ref(false);
 
 const isAvailable = computed(() => !!riderStore.profile?.is_available);
 const isSuspended = computed(() => riderStore.profile?.status === 'suspended');
+const isPendingApproval = computed(() =>
+  riderStore.profile?.status === 'pending'
+  || (!riderStore.profile && authStore.riderStatus === 'pending')
+);
 let pollingInterval = null;
 
 const statusLabels = {
@@ -58,6 +64,9 @@ async function loadDashboard(silent = false) {
       riderStore.fetchProfile(),
       riderStore.fetchJobs(activeScope.value),
     ]);
+    if (riderStore.profile?.status === 'approved' && authStore.user?.role !== 'rider') {
+      authStore.fetchUser().catch(() => {});
+    }
     errorMessage.value = '';
   } catch (err) {
     if (!silent) {
@@ -153,12 +162,12 @@ onUnmounted(() => {
         </button>
         <button
           type="button"
-          :disabled="isTogglingAvailability || isOffline || isSuspended"
+          :disabled="isTogglingAvailability || isOffline || isSuspended || isPendingApproval"
           class="min-h-11 shrink-0 rounded-full px-4 py-2 text-xs font-bold transition disabled:opacity-60"
           :class="isAvailable ? 'bg-emerald-700 text-white' : 'bg-slate-200 text-slate-700 dark:bg-slate-800 dark:text-slate-200'"
           @click="toggleAvailability"
         >
-          {{ isAvailable ? 'Online' : 'Offline' }}
+          {{ isPendingApproval ? 'Pending' : isAvailable ? 'Online' : 'Offline' }}
         </button>
       </div>
     </div>
@@ -169,6 +178,13 @@ onUnmounted(() => {
       class="mt-4 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-medium text-rose-800 dark:border-rose-900 dark:bg-rose-950/60 dark:text-rose-200"
     >
       Your rider account is suspended. Contact Pikit operations before taking or updating jobs.
+    </p>
+    <p
+      v-else-if="!isLoading && isPendingApproval"
+      role="status"
+      class="mt-4 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs font-medium text-amber-900 dark:border-amber-900 dark:bg-amber-950/50 dark:text-amber-200"
+    >
+      Your rider account is awaiting administrator approval. Once approved, you can go online to receive assigned depot pickups.
     </p>
     <p
       v-else-if="!isLoading && !isAvailable"

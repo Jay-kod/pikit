@@ -258,6 +258,7 @@ Creates a customer account with an email and password. The email is normalized, 
 
 ### `POST /api/v1/auth/email/login`
 Authenticates an email/password customer or rider.
+- Optional `account_type` (`customer` or `rider`) enforces portal separation after password verification (returning `422` if a customer signs in through the Rider tab or a rider signs in through the Customer tab).
 - If the account's email is already verified, returns `{ token, user, is_profile_complete }`.
 - If the account's email is unverified, returns `{ requires_email_verification: true, verification_token, email, masked_email, role, is_rider, otp_length: 6, expires_in_seconds: 900, message }` without issuing a Sanctum token.
 
@@ -266,7 +267,8 @@ Authenticates an email/password customer or rider.
 {
   "email": "ibrahim@example.com",
   "password": "a-strong-password",
-  "device_name": "Browser"
+  "device_name": "Browser",
+  "account_type": "customer"
 }
 ```
 

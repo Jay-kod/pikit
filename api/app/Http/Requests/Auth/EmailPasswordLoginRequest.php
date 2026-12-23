@@ -24,6 +24,7 @@ class EmailPasswordLoginRequest extends FormRequest
             'email' => ['required', 'string', 'email:rfc', 'max:254'],
             'password' => ['required', 'string', 'max:255'],
             'device_name' => ['nullable', 'string', 'max:100'],
+            'account_type' => ['nullable', 'string', 'in:customer,rider'],
         ];
     }
 }

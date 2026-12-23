@@ -99,11 +99,12 @@ export const authService = {
     return api.post('/auth/test-customer');
   },
 
-  async loginWithEmail(email, password) {
+  async loginWithEmail(email, password, accountType = null) {
     return api.post('/auth/email/login', {
       email,
       password,
       device_name: Capacitor.getPlatform() || 'web',
+      ...(accountType ? { account_type: accountType } : {}),
     });
   },
 

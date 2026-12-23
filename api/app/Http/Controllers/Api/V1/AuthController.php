@@ -77,7 +77,8 @@ class AuthController extends Controller
         $result = $action->execute(
             email: $request->validated('email'),
             password: $request->validated('password'),
-            deviceName: $request->validated('device_name', 'web')
+            deviceName: $request->validated('device_name', 'web'),
+            accountType: $request->validated('account_type'),
         );
 
         if (! empty($result['requires_email_verification'])) {
@@ -137,7 +138,7 @@ class AuthController extends Controller
         $result = $action->execute(
             email: $request->validated('email'),
             password: $request->validated('password'),
-            deviceName: $request->validated('device_name', 'web')
+            deviceName: $request->validated('device_name', 'web'),
         );
 
         return response()->json([

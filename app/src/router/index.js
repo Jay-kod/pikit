@@ -185,7 +185,7 @@ router.beforeEach(async (to, from, next) => {
           return next();
         }
 
-        if (to.name === 'login' || to.name === 'onboarding') {
+        if (['login', 'verify-email', 'onboarding'].includes(to.name) || (to.name === 'home' && authStore.isRider)) {
           return next(defaultHomeRoute(authStore));
         }
       } catch {
@@ -208,6 +208,10 @@ router.beforeEach(async (to, from, next) => {
 
   if (to.meta.guestOnly && authStore.isAuthenticated) {
     return next(defaultHomeRoute(authStore));
+  }
+
+  if (to.name === 'home' && authStore.isAuthenticated && authStore.isRider) {
+    return next({ name: 'rider-home' });
   }
 
   if (to.meta.requiresRider && authStore.user && !authStore.isRider) {
