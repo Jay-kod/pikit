@@ -5,9 +5,21 @@ import { api } from '../services/api';
 import { authService } from '../services/auth';
 import { unregisterPushNotifications } from '../services/pushNotifications';
 
+const PENDING_VERIFICATION_KEY = 'pikit_pending_email_verification';
+
+function readPendingVerification() {
+  try {
+    const raw = sessionStorage.getItem(PENDING_VERIFICATION_KEY);
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+}
+
 export const useAuthStore = defineStore('auth', () => {
   const token = ref(localStorage.getItem('pikit_token') || sessionStorage.getItem('pikit_token') || null);
   const user = ref(null);
+  const pendingEmailVerification = ref(readPendingVerification());
   const isBiometricEnabled = ref(localStorage.getItem('pikit_biometric') === 'true');
   const hasSeenOnboarding = ref(localStorage.getItem('pikit_onboarding_seen') === 'true');
   const isBiometricPromptCompleted = ref(localStorage.getItem('pikit_biometric_asked') === 'true');
@@ -37,6 +49,19 @@ export const useAuthStore = defineStore('auth', () => {
 
   function setUser(userData) {
     user.value = userData;
+  }
+
+  function setPendingEmailVerification(challenge) {
+    pendingEmailVerification.value = challenge;
+    if (challenge) {
+      sessionStorage.setItem(PENDING_VERIFICATION_KEY, JSON.stringify(challenge));
+    } else {
+      sessionStorage.removeItem(PENDING_VERIFICATION_KEY);
+    }
+  }
+
+  function clearPendingEmailVerification() {
+    setPendingEmailVerification(null);
   }
 
   function setOnboardingSeen() {
@@ -114,6 +139,45 @@ export const useAuthStore = defineStore('auth', () => {
 
   async function loginWithEmail(email, password, rememberMe = false) {
     const res = await authService.loginWithEmail(email, password);
+    if (res?.requires_email_verification) {
+      setPendingEmailVerification({
+        ...res,
+        remember_me: rememberMe,
+        otp_sent: false,
+      });
+      return res;
+    }
+
+    clearPendingEmailVerification();
+    setToken(res.token, rememberMe);
+    setUser(res.user);
+    return res;
+  }
+
+  async function sendEmailVerificationOtp() {
+    const tokenValue = pendingEmailVerification.value?.verification_token;
+    if (!tokenValue) {
+      throw new Error('Your verification session expired. Please sign in again.');
+    }
+
+    const res = await authService.sendEmailVerificationOtp(tokenValue);
+    setPendingEmailVerification({
+      ...pendingEmailVerification.value,
+      otp_sent: true,
+      masked_email: res.masked_email || pendingEmailVerification.value.masked_email,
+    });
+    return res;
+  }
+
+  async function verifyEmailVerificationOtp(code) {
+    const pending = pendingEmailVerification.value;
+    if (!pending?.verification_token) {
+      throw new Error('Your verification session expired. Please sign in again.');
+    }
+
+    const res = await authService.verifyEmailVerificationOtp(pending.verification_token, code);
+    const rememberMe = Boolean(pending.remember_me);
+    clearPendingEmailVerification();
     setToken(res.token, rememberMe);
     setUser(res.user);
     return res;
@@ -176,6 +240,7 @@ export const useAuthStore = defineStore('auth', () => {
   }
 
   async function clearLocalAuth() {
+    clearPendingEmailVerification();
     setToken(null);
     setUser(null);
     await authService.clearSecureToken();
@@ -184,6 +249,7 @@ export const useAuthStore = defineStore('auth', () => {
   return {
     token,
     user,
+    pendingEmailVerification,
     isBiometricEnabled,
     hasSeenOnboarding,
     isBiometricPromptCompleted,
@@ -193,6 +259,8 @@ export const useAuthStore = defineStore('auth', () => {
     isAdmin,
     setToken,
     setUser,
+    setPendingEmailVerification,
+    clearPendingEmailVerification,
     setOnboardingSeen,
     setBiometricAsked,
     enableBiometricLock,
@@ -201,6 +269,8 @@ export const useAuthStore = defineStore('auth', () => {
     fetchUser,
     loginWithGoogle,
     loginWithEmail,
+    sendEmailVerificationOtp,
+    verifyEmailVerificationOtp,
     simulateEmailVerification,
     loginWithTestCustomer,
     updateProfile,

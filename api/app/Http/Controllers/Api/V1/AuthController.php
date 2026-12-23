@@ -17,7 +17,10 @@ use App\Http\Requests\Auth\EmailPasswordLoginRequest;
 use App\Http\Requests\Auth\GoogleLoginRequest;
 use App\Http\Requests\Auth\RegisterCustomerRequest;
 use App\Http\Requests\Auth\ResetCustomerPasswordRequest;
+use App\Http\Requests\Auth\SendEmailVerificationOtpRequest;
+use App\Http\Requests\Auth\VerifyEmailVerificationOtpRequest;
 use App\Http\Resources\UserResource;
+use App\Services\Auth\EmailVerificationOtpService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -63,7 +66,7 @@ class AuthController extends Controller
         $user = $action->execute($request->validated());
 
         return response()->json([
-            'message' => 'Your account was created. Check your email for a verification link before signing in.',
+            'message' => 'Your account was created. Sign in with your email and password to verify your email and continue.',
         ], Response::HTTP_CREATED);
     }
 
@@ -77,7 +80,39 @@ class AuthController extends Controller
             deviceName: $request->validated('device_name', 'web')
         );
 
+        if (! empty($result['requires_email_verification'])) {
+            return response()->json($result, Response::HTTP_OK);
+        }
+
         return response()->json([
+            'token' => $result['token'],
+            'user' => new UserResource($result['user']),
+            'is_profile_complete' => $result['is_profile_complete'],
+        ], Response::HTTP_OK);
+    }
+
+    public function sendEmailVerificationOtp(
+        SendEmailVerificationOtpRequest $request,
+        EmailVerificationOtpService $otpService
+    ): JsonResponse {
+        return response()->json(
+            $otpService->sendOtp($request->validated('verification_token')),
+            Response::HTTP_OK,
+        );
+    }
+
+    public function verifyEmailVerificationOtp(
+        VerifyEmailVerificationOtpRequest $request,
+        EmailVerificationOtpService $otpService
+    ): JsonResponse {
+        $result = $otpService->verifyOtp(
+            $request->validated('verification_token'),
+            $request->validated('code'),
+        );
+
+        return response()->json([
+            'verified' => $result['verified'],
+            'message' => $result['message'],
             'token' => $result['token'],
             'user' => new UserResource($result['user']),
             'is_profile_complete' => $result['is_profile_complete'],

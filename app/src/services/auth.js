@@ -132,6 +132,19 @@ export const authService = {
     return api.post('/auth/email/verification-notification', { email });
   },
 
+  async sendEmailVerificationOtp(verificationToken) {
+    return api.post('/auth/email/otp/send', {
+      verification_token: verificationToken,
+    });
+  },
+
+  async verifyEmailVerificationOtp(verificationToken, code) {
+    return api.post('/auth/email/otp/verify', {
+      verification_token: verificationToken,
+      code,
+    });
+  },
+
   async requestPasswordReset(email) {
     return api.post('/auth/password/forgot', { email });
   },

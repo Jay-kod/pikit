@@ -4,20 +4,21 @@ namespace Tests\Feature\Auth;
 
 use App\Enums\UserRole;
 use App\Models\User;
-use App\Notifications\BrevoVerifyEmail;
+use App\Notifications\CustomerAppNotification;
+use App\Notifications\EmailVerificationOtpNotification;
+use App\Notifications\WelcomeAccountNotification;
 use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Password;
-use Illuminate\Support\Facades\URL;
 use Tests\TestCase;
 
 class EmailPasswordAuthTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_customer_can_register_then_verify_email_and_login_with_password(): void
+    public function test_customer_can_register_receive_welcome_then_verify_email_via_otp_on_login(): void
     {
         Notification::fake();
 
@@ -28,7 +29,7 @@ class EmailPasswordAuthTest extends TestCase
             'password_confirmation' => 'StrongPass123',
         ])
             ->assertCreated()
-            ->assertJsonPath('message', 'Your account was created. Check your email for a verification link before signing in.');
+            ->assertJsonPath('message', 'Your account was created. Sign in with your email and password to verify your email and continue.');
 
         $user = User::query()->where('email', 'email.customer@example.com')->firstOrFail();
 
@@ -36,29 +37,75 @@ class EmailPasswordAuthTest extends TestCase
         $this->assertSame(UserRole::CUSTOMER, $user->role);
         $this->assertTrue(Hash::check('StrongPass123', $user->password));
         $this->assertNull($user->email_verified_at);
-        Notification::assertSentTo($user, BrevoVerifyEmail::class);
 
-        $this->postJson('/api/v1/auth/email/login', [
+        Notification::assertSentTo($user, WelcomeAccountNotification::class);
+        Notification::assertSentTo($user, CustomerAppNotification::class);
+        Notification::assertNotSentTo($user, EmailVerificationOtpNotification::class);
+
+        $loginChallenge = $this->postJson('/api/v1/auth/email/login', [
             'email' => 'email.customer@example.com',
             'password' => 'StrongPass123',
+            'device_name' => 'Browser',
+        ])
+            ->assertOk()
+            ->assertJsonPath('requires_email_verification', true)
+            ->assertJsonPath('email', 'email.customer@example.com')
+            ->assertJsonPath('otp_length', 6)
+            ->assertJsonMissingPath('token');
+
+        $verificationToken = $loginChallenge->json('verification_token');
+        $this->assertIsString($verificationToken);
+
+        $this->postJson('/api/v1/auth/email/otp/send', [
+            'verification_token' => $verificationToken,
+        ])
+            ->assertOk()
+            ->assertJsonPath('otp_sent', true);
+
+        $sentCode = null;
+        Notification::assertSentTo(
+            $user,
+            EmailVerificationOtpNotification::class,
+            function (EmailVerificationOtpNotification $notification) use (&$sentCode): bool {
+                $sentCode = $notification->code;
+
+                return strlen($sentCode) === 6 && ctype_digit($sentCode);
+            },
+        );
+        $this->assertNotNull($sentCode);
+
+        $wrongCode = $sentCode === '000000' ? '111111' : '000000';
+        $this->postJson('/api/v1/auth/email/otp/verify', [
+            'verification_token' => $verificationToken,
+            'code' => $wrongCode,
         ])
             ->assertUnprocessable()
-            ->assertJsonValidationErrors(['email']);
+            ->assertJsonValidationErrors(['code']);
 
-        $verificationUrl = URL::temporarySignedRoute(
-            'verification.verify',
-            now()->addMinutes(60),
-            [
-                'id' => $user->id,
-                'hash' => sha1($user->getEmailForVerification()),
-            ]
-        );
+        $this->assertNull($user->fresh()->email_verified_at);
 
-        $this->get($verificationUrl)
-            ->assertRedirect(rtrim(config('app.frontend_url'), '/').'/login?verified=1');
+        $this->postJson('/api/v1/auth/email/otp/verify', [
+            'verification_token' => $verificationToken,
+            'code' => $sentCode,
+        ])
+            ->assertOk()
+            ->assertJsonPath('verified', true)
+            ->assertJsonPath('user.email', 'email.customer@example.com')
+            ->assertJsonPath('user.is_email_verified', true)
+            ->assertJsonPath('is_profile_complete', false)
+            ->assertJsonStructure(['verified', 'token', 'user', 'is_profile_complete']);
 
         $this->assertNotNull($user->fresh()->email_verified_at);
 
+        // Single-use challenge cannot be reused.
+        $this->postJson('/api/v1/auth/email/otp/verify', [
+            'verification_token' => $verificationToken,
+            'code' => $sentCode,
+        ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['code']);
+
+        // Subsequent verified login succeeds directly with token.
         $this->postJson('/api/v1/auth/email/login', [
             'email' => 'EMAIL.CUSTOMER@example.com',
             'password' => 'StrongPass123',
@@ -66,8 +113,102 @@ class EmailPasswordAuthTest extends TestCase
         ])
             ->assertOk()
             ->assertJsonPath('user.email', 'email.customer@example.com')
-            ->assertJsonPath('is_profile_complete', false)
+            ->assertJsonMissingPath('requires_email_verification')
             ->assertJsonStructure(['token', 'user', 'is_profile_complete']);
+    }
+
+    public function test_unverified_rider_can_verify_email_via_otp_on_login_and_reach_dashboard(): void
+    {
+        Notification::fake();
+
+        $rider = User::factory()->create([
+            'role' => UserRole::RIDER,
+            'email' => 'rider.otp@example.com',
+            'password' => 'RiderPass123!',
+            'email_verified_at' => null,
+            'profile_completed_at' => now(),
+        ]);
+
+        $challenge = $this->postJson('/api/v1/auth/email/login', [
+            'email' => $rider->email,
+            'password' => 'RiderPass123!',
+            'device_name' => 'android',
+        ])
+            ->assertOk()
+            ->assertJsonPath('requires_email_verification', true)
+            ->assertJsonPath('is_rider', true);
+
+        $token = $challenge->json('verification_token');
+
+        $this->postJson('/api/v1/auth/email/otp/send', [
+            'verification_token' => $token,
+        ])->assertOk();
+
+        $sentCode = null;
+        Notification::assertSentTo(
+            $rider,
+            EmailVerificationOtpNotification::class,
+            function (EmailVerificationOtpNotification $notification) use (&$sentCode): bool {
+                $sentCode = $notification->code;
+
+                return true;
+            },
+        );
+
+        $this->postJson('/api/v1/auth/email/otp/verify', [
+            'verification_token' => $token,
+            'code' => $sentCode,
+        ])
+            ->assertOk()
+            ->assertJsonPath('verified', true)
+            ->assertJsonPath('user.role', UserRole::RIDER->value)
+            ->assertJsonPath('is_profile_complete', true)
+            ->assertJsonStructure(['token', 'user']);
+
+        $this->assertNotNull($rider->fresh()->email_verified_at);
+    }
+
+    public function test_otp_enforces_resend_cooldown_and_maximum_failed_attempts(): void
+    {
+        Notification::fake();
+
+        $user = User::factory()->create([
+            'email' => 'cooldown@example.com',
+            'password' => 'StrongPass123',
+            'email_verified_at' => null,
+        ]);
+
+        $challenge = $this->postJson('/api/v1/auth/email/login', [
+            'email' => $user->email,
+            'password' => 'StrongPass123',
+        ])->assertOk();
+
+        $token = $challenge->json('verification_token');
+
+        $this->postJson('/api/v1/auth/email/otp/send', [
+            'verification_token' => $token,
+        ])->assertOk();
+
+        $this->postJson('/api/v1/auth/email/otp/send', [
+            'verification_token' => $token,
+        ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['verification_token']);
+
+        for ($attempt = 1; $attempt <= 5; $attempt++) {
+            $this->postJson('/api/v1/auth/email/otp/verify', [
+                'verification_token' => $token,
+                'code' => '999999',
+            ])->assertUnprocessable();
+        }
+
+        // After 5 failures, even a subsequent attempt fails until a new code is requested.
+        $this->postJson('/api/v1/auth/email/otp/verify', [
+            'verification_token' => $token,
+            'code' => '999999',
+        ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['code']);
     }
 
     public function test_email_login_rejects_an_incorrect_password_without_revealing_account_details(): void

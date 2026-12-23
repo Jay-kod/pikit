@@ -9,8 +9,10 @@ use App\Jobs\SendCustomerPushNotification;
 use App\Models\Job;
 use App\Models\User;
 use App\Notifications\CustomerAppNotification;
+use App\Notifications\WelcomeAccountNotification;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
+use Throwable;
 
 class NotificationService
 {
@@ -97,6 +99,28 @@ class NotificationService
             $body,
             array_merge($data, ['notification_id' => $notificationId]),
         );
+    }
+
+    public function sendAccountCreatedWelcome(User $user, bool $isRider = false): void
+    {
+        $title = 'Welcome to Pikit';
+        $body = $isRider
+            ? 'Your Pikit rider account has been created. Sign in and verify your email code to get started.'
+            : 'Welcome to Pikit! Your account is ready—verify your email to start requesting deliveries.';
+
+        $this->sendCustomerNotification($user, $title, $body, [
+            'event' => 'account_welcome',
+            'section' => 'profile',
+        ]);
+
+        try {
+            $user->notify(new WelcomeAccountNotification($isRider));
+        } catch (Throwable $exception) {
+            Log::warning('Welcome account email could not be delivered.', [
+                'user_id' => $user->id,
+                'exception' => $exception->getMessage(),
+            ]);
+        }
     }
 
     public function sendOperationsNotification(string $title, string $body, array $data = []): int

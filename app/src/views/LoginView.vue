@@ -22,12 +22,6 @@
       <div v-if="errorMessage" class="mb-4 rounded-xl border border-red-100 bg-red-50 p-4 text-xs leading-relaxed text-red-700 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300" role="alert">
         {{ errorMessage }}
       </div>
-      <button v-if="canResendVerification" type="button" class="mb-4 w-full rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2.5 text-xs font-bold text-emerald-800 disabled:opacity-50 dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-300" :disabled="isLoading" @click="handleResendVerification">
-        {{ loadingAction === 'resend' ? 'Sending...' : 'Resend verification email' }}
-      </button>
-      <button v-if="canResendVerification && showVerificationSimulation" type="button" class="mb-4 w-full rounded-xl border border-amber-300 bg-amber-50 px-3 py-2.5 text-xs font-bold text-amber-900 disabled:opacity-50 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-200" :disabled="isLoading" @click="handleSimulateVerification">
-        {{ loadingAction === 'simulate' ? 'Simulating...' : 'Simulate verification (test account)' }}
-      </button>
 
       <form novalidate class="space-y-4 rounded-2xl border border-gray-100 bg-white p-5 shadow-sm dark:border-gray-800 dark:bg-gray-900" @submit.prevent="handleEmailSubmit">
         <label v-if="mode === 'register'" class="block text-xs font-semibold text-gray-700 dark:text-gray-300">
@@ -186,7 +180,7 @@
 <script setup>
 import { computed, onMounted, onUnmounted, reactive, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { authService, isLocalTestLoginEnabled, isPrototypeVerificationSimulationEnabled } from '../services/auth';
+import { authService, isLocalTestLoginEnabled } from '../services/auth';
 import { useAuthStore } from '../stores/auth';
 import PasswordInput from '../components/common/PasswordInput.vue';
 import { getPasswordRequirements, getPasswordStrength, PASSWORD_STRENGTH_THRESHOLD } from '../utils/passwordStrength';
@@ -195,13 +189,11 @@ const route = useRoute();
 const router = useRouter();
 const authStore = useAuthStore();
 const showTestLogin = isLocalTestLoginEnabled;
-const showVerificationSimulation = isPrototypeVerificationSimulationEnabled;
 const mode = ref('login');
 const isLoading = ref(false);
 const loadingAction = ref(null);
 const isOffline = ref(!navigator.onLine);
 const errorMessage = ref('');
-const canResendVerification = ref(false);
 const rememberMe = ref(false);
 const registrationConsent = ref(false);
 const showFullRegistrationConsent = ref(false);
@@ -237,7 +229,6 @@ onUnmounted(() => {
 function switchMode(nextMode) {
   mode.value = nextMode;
   errorMessage.value = '';
-  canResendVerification.value = false;
   successMessage.value = '';
   registrationConsent.value = false;
   showFullRegistrationConsent.value = false;
@@ -247,7 +238,6 @@ function switchMode(nextMode) {
 
 async function handleEmailSubmit() {
   errorMessage.value = '';
-  canResendVerification.value = false;
   successMessage.value = '';
 
   if (mode.value === 'register') {
@@ -264,8 +254,7 @@ async function handleEmailSubmit() {
       errorMessage.value = '';
       form.password = '';
       form.passwordConfirmation = '';
-      successMessage.value = response.message;
-      canResendVerification.value = true;
+      successMessage.value = response.message || 'Your account was created. Sign in with your email and password to verify your email.';
     } catch (error) {
       errorMessage.value = error.message || 'Could not create your account.';
     } finally {
@@ -293,30 +282,6 @@ async function handleEmailSubmit() {
   await signIn(() => authStore.loginWithEmail(form.email, form.password, rememberMe.value), 'email');
 }
 
-async function handleResendVerification() {
-  isLoading.value = true;
-  loadingAction.value = 'resend';
-  errorMessage.value = '';
-  successMessage.value = '';
-  try {
-    const response = await authService.resendEmailVerification(form.email);
-    successMessage.value = response.message;
-    canResendVerification.value = false;
-  } catch (error) {
-    errorMessage.value = error.message || 'Could not resend the verification email.';
-  } finally {
-    isLoading.value = false;
-    loadingAction.value = null;
-  }
-}
-
-async function handleSimulateVerification() {
-  await signIn(
-    () => authStore.simulateEmailVerification(form.email, form.password, rememberMe.value),
-    'simulate'
-  );
-}
-
 async function handleGoogleSignIn() {
   await signIn(() => authStore.loginWithGoogle(rememberMe.value), 'google');
 }
@@ -329,11 +294,15 @@ async function signIn(authenticate, method) {
   isLoading.value = true;
   loadingAction.value = method;
   errorMessage.value = '';
-  canResendVerification.value = false;
   successMessage.value = '';
 
   try {
     const result = await authenticate();
+    if (result?.requires_email_verification) {
+      await router.push({ name: 'verify-email' });
+      return;
+    }
+
     if (!result.is_profile_complete) {
       await router.replace({ name: 'profile-completion' });
     } else if (!authStore.isBiometricPromptCompleted) {
@@ -346,8 +315,6 @@ async function signIn(authenticate, method) {
       || error.serverMessage
       || error.message
       || 'Unable to sign in. Please try again.';
-    canResendVerification.value = method === 'email'
-      && (error.errors?.email?.some((message) => message.includes('Verify your email')) || error.message?.includes('Verify your email'));
   } finally {
     isLoading.value = false;
     loadingAction.value = null;

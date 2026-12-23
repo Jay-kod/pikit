@@ -78,6 +78,10 @@ Route::prefix('v1')->group(function () {
             ->middleware('throttle:5,1');
         Route::post('email/login', [AuthController::class, 'emailLogin'])
             ->middleware('throttle:10,1');
+        Route::post('email/otp/send', [AuthController::class, 'sendEmailVerificationOtp'])
+            ->middleware('throttle:5,1');
+        Route::post('email/otp/verify', [AuthController::class, 'verifyEmailVerificationOtp'])
+            ->middleware('throttle:10,1');
         Route::post('email/verification-notification', [AuthController::class, 'resendEmailVerification'])
             ->middleware('throttle:5,1');
         Route::post('email/simulate-verification', [AuthController::class, 'simulateEmailVerification'])

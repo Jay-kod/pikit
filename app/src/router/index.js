@@ -41,6 +41,12 @@ const routes = [
     meta: { guestOnly: true },
   },
   {
+    path: '/verify-email',
+    name: 'verify-email',
+    component: () => import('../views/VerifyEmailOtpView.vue'),
+    meta: { guestOnly: true },
+  },
+  {
     path: '/reset-password',
     name: 'reset-password',
     component: () => import('../views/ResetPasswordView.vue'),
@@ -189,7 +195,7 @@ router.beforeEach(async (to, from, next) => {
       }
     } else {
       // Rule 4: No token -> Login
-      if (!['login', 'onboarding', 'reset-password'].includes(to.name)) {
+      if (!['login', 'verify-email', 'onboarding', 'reset-password'].includes(to.name)) {
         return next({ name: 'login' });
       }
     }

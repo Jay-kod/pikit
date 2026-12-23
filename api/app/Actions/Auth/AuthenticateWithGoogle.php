@@ -7,6 +7,7 @@ use App\Enums\UserStatus;
 use App\Models\User;
 use App\Models\UserGoogleIdentity;
 use App\Services\Auth\GoogleAuthService;
+use App\Services\NotificationService;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -14,7 +15,8 @@ use Illuminate\Validation\ValidationException;
 class AuthenticateWithGoogle
 {
     public function __construct(
-        protected GoogleAuthService $googleAuthService
+        protected GoogleAuthService $googleAuthService,
+        protected NotificationService $notifications,
     ) {}
 
     /**
@@ -39,6 +41,7 @@ class AuthenticateWithGoogle
         }
 
         $user = $identity?->user ?? User::query()->where('google_id', $googleId)->first();
+        $isNewUser = false;
 
         if (! $user) {
             if (User::withTrashed()->whereRaw('LOWER(email) = ?', [$email])->exists()) {
@@ -65,6 +68,7 @@ class AuthenticateWithGoogle
 
                 return $newUser;
             });
+            $isNewUser = true;
         } else {
             if ($user->status !== UserStatus::ACTIVE) {
                 throw new AuthorizationException('This account is suspended. Contact support to restore access.');
@@ -92,6 +96,10 @@ class AuthenticateWithGoogle
             }
 
             $user->save();
+        }
+
+        if ($isNewUser) {
+            $this->notifications->sendAccountCreatedWelcome($user, false);
         }
 
         // Issue Sanctum personal access token

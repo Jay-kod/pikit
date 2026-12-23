@@ -25,7 +25,8 @@ use App\Models\Setting;
 use App\Models\SizeTier;
 use App\Models\SpeedTier;
 use App\Models\User;
-use App\Notifications\BrevoVerifyEmail;
+use App\Notifications\CustomerAppNotification;
+use App\Notifications\WelcomeAccountNotification;
 use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Request;
@@ -579,7 +580,8 @@ class AdminCustomDashboardTest extends TestCase
         $this->assertFalse($rider->is_available);
         $this->assertSame($rider->id, $response->json('data.id'));
 
-        Notification::assertSentTo($user, BrevoVerifyEmail::class);
+        Notification::assertSentTo($user, WelcomeAccountNotification::class);
+        Notification::assertSentTo($user, CustomerAppNotification::class);
         $this->assertDatabaseHas('audit_logs', [
             'action' => 'rider.created',
             'subject_id' => $rider->id,

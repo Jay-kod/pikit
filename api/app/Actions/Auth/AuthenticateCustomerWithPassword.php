@@ -5,14 +5,19 @@ namespace App\Actions\Auth;
 use App\Enums\UserRole;
 use App\Enums\UserStatus;
 use App\Models\User;
+use App\Services\Auth\EmailVerificationOtpService;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\ValidationException;
 
 class AuthenticateCustomerWithPassword
 {
+    public function __construct(
+        private readonly EmailVerificationOtpService $otpService,
+    ) {}
+
     /**
-     * @return array{user: User, token: string, is_profile_complete: bool}
+     * @return array<string, mixed>
      */
     public function execute(string $email, string $password, ?string $deviceName = 'web'): array
     {
@@ -34,9 +39,7 @@ class AuthenticateCustomerWithPassword
         }
 
         if (! $user->hasVerifiedEmail()) {
-            throw ValidationException::withMessages([
-                'email' => ['Verify your email using the link we sent before signing in.'],
-            ]);
+            return $this->otpService->createChallenge($user, $deviceName ?? 'web');
         }
 
         return [

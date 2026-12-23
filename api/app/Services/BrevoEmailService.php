@@ -62,6 +62,108 @@ class BrevoEmailService
         }
     }
 
+    public function sendOtpVerificationEmail(User $user, string $code, int $expiresMinutes = 10): void
+    {
+        $recipientEmail = (string) $user->getEmailForVerification();
+        $safeCode = $this->escape($code);
+        $safeName = $this->escape((string) $user->name);
+
+        $html = '<!doctype html><html><body style="font-family:Inter,system-ui,-apple-system,sans-serif;background:#f4f7f5;color:#16231c;padding:24px;">'
+            .'<div style="max-width:520px;margin:0 auto;background:#ffffff;border:1px solid #dce5df;border-radius:14px;padding:28px;">'
+            .'<p style="margin:0 0 8px;font-size:12px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;color:#087c50;">Pikit Account Security</p>'
+            .'<h1 style="margin:0 0 12px;font-size:20px;">Verify your email address</h1>'
+            .'<p style="margin:0 0 18px;font-size:14px;line-height:1.55;color:#35473d;">Hi '.$safeName.', enter this 6-digit verification code in Pikit to finish verifying your email address.</p>'
+            .'<div style="margin:0 0 18px;background:#f4f7f5;border:1px solid #dce5df;border-radius:12px;padding:18px;text-align:center;">'
+            .'<span style="font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:32px;font-weight:800;letter-spacing:0.32em;color:#087c50;">'.$safeCode.'</span>'
+            .'</div>'
+            .'<p style="margin:0;font-size:13px;line-height:1.5;color:#586b60;">This code expires in '.$expiresMinutes.' minutes. If you did not request this verification, you can safely ignore this email.</p>'
+            .'</div></body></html>';
+
+        $text = implode("\n\n", [
+            "Hi {$user->name},",
+            'Enter this 6-digit verification code in Pikit to verify your email address:',
+            $code,
+            "This code expires in {$expiresMinutes} minutes. If you did not request this verification, you can ignore this email.",
+        ]);
+
+        $this->postTransactionalEmail(
+            recipientEmail: $recipientEmail,
+            recipientName: (string) $user->name,
+            subject: 'Your Pikit verification code',
+            htmlContent: $html,
+            textContent: $text,
+            errorContext: 'verification code email',
+        );
+    }
+
+    public function sendWelcomeEmail(User $user, bool $isRider = false): void
+    {
+        $recipientEmail = (string) $user->email;
+        $safeName = $this->escape((string) $user->name);
+        $roleLine = $isRider
+            ? 'Your Pikit rider account has been created. Sign in with your email and password, complete your quick email verification code, and wait for admin approval before going online.'
+            : 'Your Pikit account has been created. Sign in with your email and password, enter your 6-digit verification code, and start booking fast depot-to-door deliveries.';
+
+        $html = '<!doctype html><html><body style="font-family:Inter,system-ui,-apple-system,sans-serif;background:#f4f7f5;color:#16231c;padding:24px;">'
+            .'<div style="max-width:520px;margin:0 auto;background:#ffffff;border:1px solid #dce5df;border-radius:14px;padding:28px;">'
+            .'<p style="margin:0 0 8px;font-size:12px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;color:#087c50;">Welcome to Pikit</p>'
+            .'<h1 style="margin:0 0 12px;font-size:20px;">Welcome aboard, '.$safeName.'</h1>'
+            .'<p style="margin:0 0 14px;font-size:14px;line-height:1.55;color:#35473d;">'.$this->escape($roleLine).'</p>'
+            .'<p style="margin:0;font-size:13px;line-height:1.5;color:#586b60;">Thank you for choosing Pikit.</p>'
+            .'</div></body></html>';
+
+        $text = implode("\n\n", [
+            "Welcome to Pikit, {$user->name}!",
+            $roleLine,
+            'Thank you for choosing Pikit.',
+        ]);
+
+        $this->postTransactionalEmail(
+            recipientEmail: $recipientEmail,
+            recipientName: (string) $user->name,
+            subject: 'Welcome to Pikit',
+            htmlContent: $html,
+            textContent: $text,
+            errorContext: 'welcome email',
+        );
+    }
+
+    private function postTransactionalEmail(
+        string $recipientEmail,
+        string $recipientName,
+        string $subject,
+        string $htmlContent,
+        string $textContent,
+        string $errorContext,
+    ): void {
+        if (! $this->credentials->brevoEmailConfigured()) {
+            throw new RuntimeException('Brevo email settings are incomplete.');
+        }
+
+        try {
+            $response = $this->request(true)
+                ->post(self::API_BASE_URL.'/smtp/email', [
+                    'sender' => [
+                        'name' => $this->credentials->brevoSenderName(),
+                        'email' => $this->credentials->brevoSenderEmail(),
+                    ],
+                    'to' => [[
+                        'email' => $recipientEmail,
+                        'name' => $recipientName !== '' ? $recipientName : $recipientEmail,
+                    ]],
+                    'subject' => $subject,
+                    'htmlContent' => $htmlContent,
+                    'textContent' => $textContent,
+                ]);
+        } catch (ConnectionException $exception) {
+            throw new RuntimeException('Brevo could not be reached to send the '.$errorContext.'.', previous: $exception);
+        }
+
+        if (! $response->successful()) {
+            throw new RuntimeException('Brevo rejected the '.$errorContext.' request (HTTP '.$response->status().').');
+        }
+    }
+
     /**
      * @return array{success: bool, message: string, hint?: string, http_status?: int, account_email?: ?string}
      */

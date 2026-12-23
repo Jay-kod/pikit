@@ -8,6 +8,8 @@ use App\Models\AuditLog;
 use App\Models\Depot;
 use App\Models\Setting;
 use App\Models\User;
+use App\Notifications\EmailVerificationOtpNotification;
+use App\Notifications\WelcomeAccountNotification;
 use App\Services\IntegrationCredentialService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request as HttpRequest;
@@ -244,6 +246,38 @@ class AdminIntegrationTest extends TestCase
 
         Http::assertSent(fn (HttpRequest $request): bool => $request->url() === 'https://api.brevo.com/v3/smtp/email');
         Mail::assertNothingOutgoing();
+    }
+
+    public function test_brevo_sends_otp_verification_and_welcome_emails_when_configured(): void
+    {
+        $apiKey = 'xkeysib-test-brevo-otp-welcome-api-key-123456';
+        app(IntegrationCredentialService::class)->saveBrevoEmailSettings(
+            $apiKey,
+            'verified-sender@example.test',
+            'Pikit',
+        );
+        Http::fake([
+            'https://api.brevo.com/v3/smtp/email' => Http::response(['messageId' => '<brevo-otp-welcome>'], 201),
+        ]);
+        $user = User::factory()->create([
+            'name' => 'Rider One',
+            'email' => 'rider-brevo@example.test',
+            'email_verified_at' => null,
+        ]);
+
+        $user->notify(new WelcomeAccountNotification(true));
+        $user->notify(new EmailVerificationOtpNotification('482910', 10));
+
+        Http::assertSent(fn (HttpRequest $request): bool => $request->url() === 'https://api.brevo.com/v3/smtp/email'
+            && $request->hasHeader('api-key', $apiKey)
+            && $request['subject'] === 'Welcome to Pikit'
+            && $request['to'][0]['email'] === 'rider-brevo@example.test');
+
+        Http::assertSent(fn (HttpRequest $request): bool => $request->url() === 'https://api.brevo.com/v3/smtp/email'
+            && $request->hasHeader('api-key', $apiKey)
+            && $request['subject'] === 'Your Pikit verification code'
+            && str_contains($request['htmlContent'], '482910')
+            && str_contains($request['textContent'], '482910'));
     }
 
     public function test_brevo_settings_reject_smtp_keys_and_non_v3_api_keys(): void

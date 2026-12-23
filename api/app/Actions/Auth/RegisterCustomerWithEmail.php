@@ -5,9 +5,14 @@ namespace App\Actions\Auth;
 use App\Enums\UserRole;
 use App\Enums\UserStatus;
 use App\Models\User;
+use App\Services\NotificationService;
 
 class RegisterCustomerWithEmail
 {
+    public function __construct(
+        private readonly NotificationService $notifications,
+    ) {}
+
     public function execute(array $data): User
     {
         $user = new User([
@@ -21,7 +26,7 @@ class RegisterCustomerWithEmail
             'status' => UserStatus::ACTIVE,
         ])->save();
 
-        $user->sendEmailVerificationNotification();
+        $this->notifications->sendAccountCreatedWelcome($user, false);
 
         return $user->fresh();
     }

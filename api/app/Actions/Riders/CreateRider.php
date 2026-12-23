@@ -7,12 +7,14 @@ use App\Enums\UserStatus;
 use App\Models\Rider;
 use App\Models\User;
 use App\Services\Admin\AuditLogger;
+use App\Services\NotificationService;
 use Illuminate\Support\Facades\DB;
 
 class CreateRider
 {
     public function __construct(
         private readonly ApplyAsRider $applyAsRider,
+        private readonly NotificationService $notifications,
     ) {}
 
     public function execute(User $admin, array $data): Rider
@@ -50,7 +52,7 @@ class CreateRider
             return $rider->load('user');
         });
 
-        $rider->user->sendEmailVerificationNotification();
+        $this->notifications->sendAccountCreatedWelcome($rider->user, true);
 
         return $rider;
     }

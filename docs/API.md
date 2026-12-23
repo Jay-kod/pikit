@@ -244,7 +244,7 @@ No request body is required.
 ```
 
 ### `POST /api/v1/auth/register`
-Creates a customer account with an email and password. The email is normalized, the password is hashed, and a signed verification link is sent. The account cannot sign in until the email is verified. The password must be at least 12 characters and reach an 80% strength score across length, lowercase, uppercase, number, and symbol criteria.
+Creates a customer account with an email and password. The email is normalized, the password is hashed, and a welcome notification is sent to both the user's mobile notifications and registered email. The user is prompted to sign in and complete a 6-digit OTP email verification before receiving a session token. The password must be at least 12 characters and reach an 80% strength score across length, lowercase, uppercase, number, and symbol criteria.
 
 #### Request Body
 ```json
@@ -257,7 +257,9 @@ Creates a customer account with an email and password. The email is normalized, 
 ```
 
 ### `POST /api/v1/auth/email/login`
-Authenticates a verified email/password customer and issues a Sanctum token.
+Authenticates an email/password customer or rider.
+- If the account's email is already verified, returns `{ token, user, is_profile_complete }`.
+- If the account's email is unverified, returns `{ requires_email_verification: true, verification_token, email, masked_email, role, is_rider, otp_length: 6, expires_in_seconds: 900, message }` without issuing a Sanctum token.
 
 #### Request Body
 ```json
@@ -268,8 +270,29 @@ Authenticates a verified email/password customer and issues a Sanctum token.
 }
 ```
 
+### `POST /api/v1/auth/email/otp/send`
+Sends (or resends after a 30-second cooldown) a 6-digit verification OTP code to the email associated with an active `verification_token`.
+
+#### Request Body
+```json
+{
+  "verification_token": "..."
+}
+```
+
+### `POST /api/v1/auth/email/otp/verify`
+Verifies the 6-digit OTP code (maximum 5 attempts, 10-minute expiry), marks `email_verified_at`, invalidates the single-use challenge, and returns `{ verified: true, message, token, user, is_profile_complete }`.
+
+#### Request Body
+```json
+{
+  "verification_token": "...",
+  "code": "123456"
+}
+```
+
 ### `POST /api/v1/auth/email/verification-notification`
-Resends a verification link for an unverified customer account. The response intentionally does not reveal whether the email exists.
+Legacy resend endpoint for signed verification links. The response intentionally does not reveal whether the email exists.
 
 ### `POST /api/v1/auth/email/simulate-verification`
 Development endpoint that marks an email/password customer as verified and issues a Sanctum token. It requires the account password. In production it is disabled by default; a controlled prototype deployment can enable it with `PIKIT_VERIFICATION_SIMULATION_ENABLED=true` and an exact `PIKIT_VERIFICATION_SIMULATION_EMAILS` allowlist. Other accounts continue to receive `404`. This is a test bypass, not email ownership verification.
@@ -302,7 +325,7 @@ Resets a customer password using the token from the reset email and revokes exis
 }
 ```
 
-The email/password guest routes are rate-limited: registration, verification resend, forgot-password, and reset-password allow 5 requests/minute; email login allows 10 requests/minute.
+The email/password guest routes are rate-limited: registration, OTP send (`email/otp/send`), verification resend, forgot-password, and reset-password allow 5 requests/minute; email login and OTP verification (`email/otp/verify`) allow 10 requests/minute.
 
 ---
 
