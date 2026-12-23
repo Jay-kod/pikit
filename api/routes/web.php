@@ -7,6 +7,7 @@ use App\Http\Controllers\Admin\AdminIntegrationController;
 use App\Http\Controllers\Admin\AdminIntegrationCredentialsController;
 use App\Http\Controllers\Admin\AdminKycController;
 use App\Http\Controllers\Admin\AdminNotificationController;
+use App\Http\Controllers\Admin\AdminPageController;
 use App\Http\Controllers\Admin\AdminRefundDetailsController;
 use App\Http\Controllers\Admin\AdminRiderController;
 use App\Http\Controllers\Admin\AdminTotpController;
@@ -18,9 +19,7 @@ use App\Http\Controllers\FrontendController;
 use App\Http\Controllers\LandingPageController;
 use App\Http\Controllers\PaymentCallbackController;
 use App\Http\Middleware\EnsureAdmin;
-use App\Models\Rider;
 use Illuminate\Support\Facades\Route;
-use Illuminate\Support\Facades\Storage;
 
 Route::get('/', LandingPageController::class);
 Route::get('/downloads/pikit.apk', AppDownloadController::class);
@@ -141,19 +140,16 @@ Route::middleware(['auth', EnsureAdmin::class])->prefix('admin')->group(function
         ->whereNumber('detailsRequest')
         ->name('admin.api.refund-details.show');
 
-    Route::get('/riders/create', fn () => view('admin.app', ['adminSection' => 'rider-create']))
+    Route::get('/riders/create', [AdminPageController::class, 'riderCreate'])
         ->name('admin.riders.create');
 
-    Route::get('/riders/{rider}/document', function (Rider $rider) {
-        abort_if(blank($rider->id_document_path) || ! Storage::disk('private')->exists($rider->id_document_path), 404);
+    Route::get('/riders/{rider}/document', [AdminPageController::class, 'riderDocument'])
+        ->middleware('signed')->name('admin.riders.document');
 
-        return Storage::disk('private')->download($rider->id_document_path);
-    })->middleware('signed')->name('admin.riders.document');
-
-    Route::get('/', fn () => view('admin.app', ['adminSection' => 'dashboard']))
+    Route::get('/', [AdminPageController::class, 'dashboard'])
         ->name('admin.dashboard');
 
-    Route::get('/{section}', fn (string $section) => view('admin.app', ['adminSection' => $section]))
+    Route::get('/{section}', [AdminPageController::class, 'section'])
         ->whereIn('section', [
             'jobs',
             'assign-queue',

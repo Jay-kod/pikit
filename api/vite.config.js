@@ -12,6 +12,24 @@ export default defineConfig({
         vue(),
         tailwindcss(),
     ],
+    build: {
+        rollupOptions: {
+            output: {
+                manualChunks(id) {
+                    if (!id.includes('node_modules')) return;
+                    if (id.includes('leaflet')) {
+                        return 'vendor-leaflet';
+                    }
+                    if (id.includes('/vue/') || id.includes('\\vue\\')) {
+                        return 'vendor-vue';
+                    }
+                    if (id.includes('country-region-data')) {
+                        return 'vendor-geo';
+                    }
+                },
+            },
+        },
+    },
     server: {
         watch: {
             ignored: ['**/storage/framework/views/**'],

@@ -1,4 +1,4 @@
-FROM node:20-alpine AS app-build
+FROM node:22-alpine AS app-build
 
 WORKDIR /app
 
@@ -10,7 +10,7 @@ ARG VITE_API_BASE_URL=/api/v1
 ENV VITE_API_BASE_URL=$VITE_API_BASE_URL
 RUN npm run build
 
-FROM node:20-alpine AS admin-build
+FROM node:22-alpine AS admin-build
 
 WORKDIR /api
 
@@ -19,16 +19,17 @@ RUN npm ci --legacy-peer-deps
 
 COPY api/vite.config.js ./
 COPY api/resources ./resources
-COPY api/public ./public
 RUN npm run build
 
 FROM composer:2.8 AS composer
 
 WORKDIR /app
 
+COPY api/composer.json api/composer.lock ./
+RUN composer install --no-dev --no-interaction --prefer-dist --no-autoloader --no-scripts --ignore-platform-req=ext-intl
+
 COPY api .
-RUN composer install --no-dev --no-interaction --prefer-dist --optimize-autoloader --ignore-platform-req=ext-intl --no-scripts \
-    && composer dump-autoload --no-dev --classmap-authoritative --no-scripts
+RUN composer dump-autoload --no-dev --classmap-authoritative --no-scripts
 
 FROM php:8.4-apache
 
@@ -42,17 +43,19 @@ RUN apt-get update \
         libwebp-dev \
         libzip-dev \
     && docker-php-ext-configure gd --with-freetype --with-jpeg --with-webp \
-    && docker-php-ext-install -j$(nproc) pdo_mysql intl mbstring bcmath zip gd \
+    && docker-php-ext-install -j$(nproc) pdo_mysql intl mbstring bcmath zip gd opcache \
     && for module in mpm_event mpm_worker; do if [ -e "/etc/apache2/mods-enabled/${module}.load" ]; then a2dismod "$module"; fi; done \
-    && a2enmod mpm_prefork rewrite headers \
+    && a2enmod mpm_prefork rewrite headers deflate expires \
     && apache2ctl configtest \
     && rm -rf /var/lib/apt/lists/*
 
 ENV APACHE_DOCUMENT_ROOT=/var/www/html/public
 RUN sed -ri -e 's!/var/www/html!${APACHE_DOCUMENT_ROOT}!g' /etc/apache2/sites-available/*.conf \
-    && sed -ri -e 's!/var/www/!${APACHE_DOCUMENT_ROOT}!g' /etc/apache2/apache2.conf /etc/apache2/conf-available/*.conf \
-    && printf '<Directory /var/www/html/public>\n\tAllowOverride All\n\tRequire all granted\n</Directory>\n' > /etc/apache2/conf-available/pikit-laravel.conf \
-    && a2enconf pikit-laravel
+    && sed -ri -e 's!/var/www/!${APACHE_DOCUMENT_ROOT}!g' /etc/apache2/apache2.conf /etc/apache2/conf-available/*.conf
+
+COPY docker/php-production.ini /usr/local/etc/php/conf.d/99-pikit.ini
+COPY docker/apache-pikit.conf /etc/apache2/conf-available/pikit-laravel.conf
+RUN a2enconf pikit-laravel
 
 WORKDIR /var/www/html
 
@@ -62,7 +65,7 @@ COPY --from=admin-build /api/public/build /var/www/html/public/build
 RUN rm -f /var/www/html/public/hot
 COPY docker/start.sh /usr/local/bin/start.sh
 
-RUN rm -f bootstrap/cache/*.php \
+RUN rm -rf tests bootstrap/cache/*.php \
     && mkdir -p storage/framework/cache/data storage/framework/sessions storage/framework/views storage/logs storage/app/private bootstrap/cache \
     && chown -R www-data:www-data storage bootstrap/cache \
     && chmod -R 775 storage bootstrap/cache \

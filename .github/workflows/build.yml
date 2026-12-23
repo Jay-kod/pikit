@@ -81,6 +81,15 @@ jobs:
         working-directory: api
         run: echo "APP_KEY=$(php artisan key:generate --show)" >> "$GITHUB_ENV"
 
+      - name: Verify production route/config/view/event caching
+        working-directory: api
+        run: |
+          php artisan config:cache
+          php artisan route:cache
+          php artisan view:cache
+          php artisan event:cache
+          php artisan optimize:clear
+
       - name: Run Laravel tests
         working-directory: api
         run: php artisan test
