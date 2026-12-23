@@ -19,6 +19,13 @@ class LandingPageTest extends TestCase
     public function test_app_download_route_returns_the_android_apk(): void
     {
         $downloadPath = public_path('downloads/pikit.apk');
+        $hadExistingApk = File::exists($downloadPath);
+        $backupPath = $hadExistingApk ? $downloadPath.'.bak' : null;
+
+        if ($hadExistingApk && $backupPath !== null) {
+            File::copy($downloadPath, $backupPath);
+        }
+
         File::ensureDirectoryExists(dirname($downloadPath));
         File::put($downloadPath, 'test-apk');
 
@@ -31,7 +38,11 @@ class LandingPageTest extends TestCase
                 ->assertOk()
                 ->assertDownload('pikit-p2.apk');
         } finally {
-            File::delete($downloadPath);
+            if ($hadExistingApk && $backupPath !== null && File::exists($backupPath)) {
+                File::move($backupPath, $downloadPath);
+            } else {
+                File::delete($downloadPath);
+            }
         }
     }
 

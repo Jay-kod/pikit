@@ -1,2 +1,3 @@
 /api/vendor/
 /app/android/
+!/api/public/downloads/pikit.apk

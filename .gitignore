@@ -2,6 +2,7 @@
 
 # Built application files
 *.apk
+!/api/public/downloads/pikit.apk
 *.aar
 *.ap_
 *.aab

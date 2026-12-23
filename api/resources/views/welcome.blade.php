@@ -224,7 +224,7 @@
                 <h1>Reliable goods collection, from pickup to destination.</h1>
                 <p class="lead">Request a pickup, choose a speed and package size, track the delivery, and stay informed at every step.</p>
                 <div class="actions">
-                    <a class="button button-primary" href="/downloads/pikit.apk" aria-label="Download current Pikit version 1.0.5">Download current version 1.0.5</a>
+                    <a class="button button-primary" href="/downloads/pikit.apk" download="pikit.apk" aria-label="Download current Pikit version 1.0.5">Download current version 1.0.5</a>
                     <button class="button button-disabled" type="button" disabled aria-label="Previous version 1.0.4 is unavailable">Previous version 1.0.4 · unavailable</button>
                     <a class="button button-secondary" href="/login">Open browser preview</a>
                 </div>
