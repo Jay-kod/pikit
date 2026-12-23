@@ -106,8 +106,8 @@ async function toggleAvailability() {
     await riderStore.toggleAvailability(next);
     actionNotices.show({
       status: 'success',
-      title: next ? 'You are online' : 'You are offline',
-      message: next ? 'Operations can assign pickups to you.' : 'You will not receive new assignments.',
+      title: next ? 'You are now on duty' : 'You are now off duty',
+      message: next ? 'Operations can assign pickups to you.' : 'You will not receive new assignments until you go back on duty.',
     });
   } catch (err) {
     actionNotices.show({
@@ -163,11 +163,17 @@ onUnmounted(() => {
         <button
           type="button"
           :disabled="isTogglingAvailability || isOffline || isSuspended || isPendingApproval"
-          class="min-h-11 shrink-0 rounded-full px-4 py-2 text-xs font-bold transition disabled:opacity-60"
-          :class="isAvailable ? 'bg-emerald-700 text-white' : 'bg-slate-200 text-slate-700 dark:bg-slate-800 dark:text-slate-200'"
+          :aria-pressed="isAvailable"
+          class="inline-flex min-h-11 shrink-0 items-center gap-2 rounded-full px-4 py-2 text-xs font-bold transition disabled:opacity-60"
+          :class="isAvailable ? 'bg-emerald-700 text-white' : 'border border-slate-200 bg-white text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200'"
           @click="toggleAvailability"
         >
-          {{ isPendingApproval ? 'Pending' : isAvailable ? 'Online' : 'Offline' }}
+          <span
+            aria-hidden="true"
+            class="h-2 w-2 rounded-full"
+            :class="isPendingApproval ? 'bg-amber-400' : isAvailable ? 'bg-emerald-300' : 'bg-slate-400'"
+          ></span>
+          <span>{{ isPendingApproval ? 'Pending' : isAvailable ? 'On duty' : 'Off duty' }}</span>
         </button>
       </div>
     </div>
@@ -186,13 +192,21 @@ onUnmounted(() => {
     >
       Your rider account is awaiting administrator approval. Once approved, you can go online to receive assigned depot pickups.
     </p>
-    <p
+    <div
       v-else-if="!isLoading && !isAvailable"
       role="status"
-      class="mt-4 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs font-medium text-amber-900 dark:border-amber-900 dark:bg-amber-950/50 dark:text-amber-200"
+      class="mt-4 flex items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs font-medium text-amber-900 dark:border-amber-900 dark:bg-amber-950/50 dark:text-amber-200"
     >
-      You are offline. Go online to receive assignments from operations.
-    </p>
+      <span>You are off duty. Go on duty to receive pickup assignments from operations.</span>
+      <button
+        type="button"
+        :disabled="isTogglingAvailability || isOffline"
+        class="shrink-0 rounded-lg bg-emerald-700 px-3 py-1.5 text-xs font-bold text-white shadow-sm transition hover:bg-emerald-800 disabled:opacity-60"
+        @click="toggleAvailability"
+      >
+        {{ isTogglingAvailability ? 'Updating...' : 'Go on duty' }}
+      </button>
+    </div>
 
     <section
       v-if="!isLoading && !isOffline && !errorMessage"
@@ -247,7 +261,7 @@ onUnmounted(() => {
       v-else-if="riderStore.jobs.length === 0"
       class="mt-6"
       :title="activeScope === 'active' ? 'No active jobs' : 'No completed jobs yet'"
-      :description="activeScope === 'active' ? 'Stay online to receive your next assigned depot pickup.' : 'Finished deliveries and closed jobs will appear here.'"
+      :description="activeScope === 'active' ? (isAvailable ? 'Stay on duty to receive your next assigned depot pickup.' : 'Go on duty above to start receiving assigned depot pickups.') : 'Finished deliveries and closed jobs will appear here.'"
     />
 
     <div v-else class="mt-4 space-y-3">
