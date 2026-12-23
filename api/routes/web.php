@@ -6,6 +6,7 @@ use App\Http\Controllers\Admin\AdminDataController;
 use App\Http\Controllers\Admin\AdminIntegrationController;
 use App\Http\Controllers\Admin\AdminIntegrationCredentialsController;
 use App\Http\Controllers\Admin\AdminKycController;
+use App\Http\Controllers\Admin\AdminNotificationController;
 use App\Http\Controllers\Admin\AdminRefundDetailsController;
 use App\Http\Controllers\Admin\AdminRiderController;
 use App\Http\Controllers\Admin\AdminTotpController;
@@ -39,11 +40,21 @@ Route::middleware(['auth', EnsureAdmin::class])->prefix('admin')->group(function
     Route::get('/api/sections/{section}', [AdminDataController::class, 'index'])->name('admin.api.sections');
     Route::get('/api/dashboard/activity', [AdminDataController::class, 'dashboardActivity'])
         ->name('admin.api.dashboard.activity');
-    Route::get('/api/notifications/unread-count', [AdminDataController::class, 'notificationCount'])
+    Route::get('/api/notifications/unread-count', [AdminNotificationController::class, 'unreadCount'])
         ->name('admin.api.notifications.unread-count');
-    Route::patch('/api/notifications/{notificationId}/read', [AdminDataController::class, 'markNotificationRead'])
+    Route::post('/api/notifications/read-all', [AdminNotificationController::class, 'markAllRead'])
+        ->name('admin.api.notifications.read-all');
+    Route::delete('/api/notifications/read', [AdminNotificationController::class, 'clearRead'])
+        ->name('admin.api.notifications.clear-read');
+    Route::patch('/api/notifications/{notificationId}/read', [AdminNotificationController::class, 'markRead'])
         ->where('notificationId', '[0-9a-fA-F-]{36}')
         ->name('admin.api.notifications.read');
+    Route::patch('/api/notifications/{notificationId}/unread', [AdminNotificationController::class, 'markUnread'])
+        ->where('notificationId', '[0-9a-fA-F-]{36}')
+        ->name('admin.api.notifications.unread');
+    Route::delete('/api/notifications/{notificationId}', [AdminNotificationController::class, 'destroy'])
+        ->where('notificationId', '[0-9a-fA-F-]{36}')
+        ->name('admin.api.notifications.destroy');
     Route::get('/api/integrations/credentials', AdminIntegrationCredentialsController::class)
         ->name('admin.api.integrations.credentials');
     Route::post('/api/integrations/{provider}/test', AdminIntegrationController::class)

@@ -23,6 +23,7 @@ use App\Models\SizeTier;
 use App\Models\SpeedTier;
 use App\Models\User;
 use App\Models\WebhookEvent;
+use App\Services\Admin\AdminNotificationService;
 use App\Services\Admin\DashboardMetrics;
 use App\Services\Admin\IntegrationHealthService;
 use App\Services\AppContentService;
@@ -147,28 +148,6 @@ class AdminDataController
             'last_page' => $events->lastPage(),
             'per_page' => $events->perPage(),
             'total' => $events->total(),
-        ]);
-    }
-
-    public function notificationCount(Request $request): JsonResponse
-    {
-        return response()->json([
-            'unread_count' => $request->user()->unreadNotifications()->count(),
-        ]);
-    }
-
-    public function markNotificationRead(Request $request, string $notificationId): JsonResponse
-    {
-        $notification = $request->user()
-            ->notifications()
-            ->whereKey($notificationId)
-            ->firstOrFail();
-
-        $notification->markAsRead();
-
-        return response()->json([
-            'id' => $notification->id,
-            'read_at' => $notification->read_at?->toISOString(),
         ]);
     }
 
@@ -1291,33 +1270,15 @@ class AdminDataController
 
     private function notifications(Request $request): array
     {
-        $user = $request->user();
-        $notifications = $user->notifications()
-            ->latest()
-            ->limit(100)
-            ->get();
+        $filters = $request->validate([
+            'state' => ['nullable', 'string', Rule::in(AdminNotificationService::STATES)],
+            'category' => ['nullable', 'string', Rule::in(AdminNotificationService::CATEGORIES)],
+            'search' => ['nullable', 'string', 'max:120'],
+            'page' => ['nullable', 'integer', 'min:1'],
+            'per_page' => ['nullable', 'integer', 'min:10', 'max:100'],
+        ]);
 
-        return [
-            'title' => 'Notifications',
-            'unread_count' => $user->unreadNotifications()->count(),
-            'columns' => [
-                ['key' => 'created_at', 'label' => 'When'],
-                ['key' => 'title', 'label' => 'Update'],
-                ['key' => 'body', 'label' => 'Details'],
-                ['key' => 'actor', 'label' => 'Changed by'],
-                ['key' => 'reason', 'label' => 'Reason'],
-                ['key' => 'read_at', 'label' => 'Read'],
-            ],
-            'rows' => $notifications->map(fn ($notification): array => [
-                'id' => $notification->id,
-                'created_at' => $notification->created_at?->toIso8601String(),
-                'title' => $notification->data['title'] ?? 'Pikit update',
-                'body' => $notification->data['body'] ?? '',
-                'actor' => $notification->data['data']['actor_name'] ?? 'System',
-                'reason' => $notification->data['data']['reason'] ?? '',
-                'read_at' => $notification->read_at?->toIso8601String(),
-            ])->values(),
-        ];
+        return app(AdminNotificationService::class)->listForAdmin($request->user(), $filters);
     }
 
     private function serializeJob(Job $job): array

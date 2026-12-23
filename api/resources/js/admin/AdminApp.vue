@@ -1,5 +1,6 @@
 <script setup>
 import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
+import AdminNotifications from './AdminNotifications.vue';
 import AppContentEditor from './AppContentEditor.vue';
 import ApiIntegrations from './ApiIntegrations.vue';
 import DeliveryPointsMap from './DeliveryPointsMap.vue';
@@ -114,6 +115,16 @@ const integrationTesting = reactive({});
 const integrationResults = reactive({});
 const brevoTestEmailSending = ref(false);
 const brevoTestEmailResult = ref(null);
+const notificationFilters = reactive({
+    state: 'all',
+    category: 'all',
+    search: '',
+    page: 1,
+    per_page: 25,
+});
+const notificationsRefreshing = ref(false);
+const notificationBusyId = ref('');
+const notificationsBulkBusy = ref(false);
 const integrationCredentialsSaving = reactive({});
 const integrationCredentialsSavedAt = reactive({});
 const integrationCredentials = reactive({
@@ -486,6 +497,10 @@ function navigate(section) {
     selectedCustomer.value = '';
     startDate.value = '';
     endDate.value = '';
+    notificationFilters.state = 'all';
+    notificationFilters.category = 'all';
+    notificationFilters.search = '';
+    notificationFilters.page = 1;
     if (!sectionChanged) loadSection();
 }
 
@@ -530,7 +545,11 @@ function refreshLiveDataWhenVisible() {
         loadDashboardActivity(dashboardActivityPage.value);
         return;
     }
-    if (['customers', 'notifications'].includes(currentSection.value) && !loading.value) {
+    if (currentSection.value === 'notifications' && pageData.value && !loading.value && !notificationsRefreshing.value) {
+        loadNotifications({ silent: true });
+        return;
+    }
+    if (currentSection.value === 'customers' && !loading.value) {
         loadSection();
     }
 }
@@ -594,12 +613,51 @@ function clearDashboardActivitySearch() {
     loadDashboardActivity(1);
 }
 
+function buildNotificationQueryParams() {
+    const params = new URLSearchParams({
+        state: notificationFilters.state || 'all',
+        category: notificationFilters.category || 'all',
+        page: String(notificationFilters.page || 1),
+        per_page: String(notificationFilters.per_page || 25),
+    });
+    const search = (notificationFilters.search || '').trim();
+    if (search) params.set('search', search);
+    return params;
+}
+
+async function loadNotifications({ silent = false } = {}) {
+    if (isLogin.value || currentSection.value !== 'notifications') return null;
+    if (!silent) notificationsRefreshing.value = true;
+    try {
+        const suffix = `?${buildNotificationQueryParams().toString()}`;
+        const response = await requestJson(`/admin/api/sections/notifications${suffix}`, { cache: 'no-store' });
+        pageData.value = response;
+        adminNotificationUnreadCount.value = Number(response.unread_count) || 0;
+        if (response.pagination?.current_page) {
+            notificationFilters.page = response.pagination.current_page;
+        }
+        return response;
+    } catch (error) {
+        if (!silent) {
+            errorMessage.value = error.message || 'Could not load notifications.';
+        }
+        return null;
+    } finally {
+        if (!silent) notificationsRefreshing.value = false;
+    }
+}
+
+function updateNotificationFilters(patch) {
+    Object.assign(notificationFilters, patch);
+    loadNotifications();
+}
+
 async function loadSection() {
     if (isLogin.value || currentSection.value === 'rider-create') return;
     loading.value = true;
     errorMessage.value = '';
     try {
-        const params = new URLSearchParams();
+        let params = new URLSearchParams();
         if (currentSection.value === 'jobs') {
             if (selectedStatus.value) params.set('status', selectedStatus.value);
             if (selectedDepot.value) params.set('depot_id', selectedDepot.value);
@@ -607,6 +665,8 @@ async function loadSection() {
             if (selectedCustomer.value) params.set('customer_id', selectedCustomer.value);
             if (startDate.value) params.set('from', startDate.value);
             if (endDate.value) params.set('to', endDate.value);
+        } else if (currentSection.value === 'notifications') {
+            params = buildNotificationQueryParams();
         }
         const suffix = params.toString() ? `?${params.toString()}` : '';
         const response = await requestJson(`/admin/api/sections/${encodeURIComponent(currentSection.value)}${suffix}`);
@@ -616,6 +676,9 @@ async function loadSection() {
         }
         if (currentSection.value === 'notifications') {
             adminNotificationUnreadCount.value = Number(response.unread_count) || 0;
+            if (response.pagination?.current_page) {
+                notificationFilters.page = response.pagination.current_page;
+            }
         }
         if (['integrations', 'email-api'].includes(currentSection.value)) {
             const credentialResponse = await requestJson('/admin/api/integrations/credentials', { cache: 'no-store' });
@@ -647,14 +710,97 @@ async function loadSection() {
 async function markNotificationRead(notificationId) {
     errorMessage.value = '';
     successMessage.value = '';
+    notificationBusyId.value = notificationId;
     try {
-        await requestJson(`/admin/api/notifications/${encodeURIComponent(notificationId)}/read`, {
+        const response = await requestJson(`/admin/api/notifications/${encodeURIComponent(notificationId)}/read`, {
             method: 'PATCH',
         });
-        await Promise.all([loadSection(), refreshAdminUnreadCount()]);
+        adminNotificationUnreadCount.value = Number(response.unread_count) || 0;
+        await loadNotifications({ silent: true });
         successMessage.value = 'Notification marked as read.';
     } catch (error) {
         errorMessage.value = error.message || 'Could not mark this notification as read.';
+    } finally {
+        notificationBusyId.value = '';
+    }
+}
+
+async function markNotificationUnread(notificationId) {
+    errorMessage.value = '';
+    successMessage.value = '';
+    notificationBusyId.value = notificationId;
+    try {
+        const response = await requestJson(`/admin/api/notifications/${encodeURIComponent(notificationId)}/unread`, {
+            method: 'PATCH',
+        });
+        adminNotificationUnreadCount.value = Number(response.unread_count) || 0;
+        await loadNotifications({ silent: true });
+        successMessage.value = 'Notification marked as unread.';
+    } catch (error) {
+        errorMessage.value = error.message || 'Could not mark this notification as unread.';
+    } finally {
+        notificationBusyId.value = '';
+    }
+}
+
+async function markAllNotificationsRead(category = 'all') {
+    errorMessage.value = '';
+    successMessage.value = '';
+    notificationsBulkBusy.value = true;
+    try {
+        const payload = category && category !== 'all' ? { category } : {};
+        const response = await requestJson('/admin/api/notifications/read-all', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload),
+        });
+        adminNotificationUnreadCount.value = Number(response.unread_count) || 0;
+        await loadNotifications({ silent: true });
+        successMessage.value = response.updated_count > 0
+            ? `${response.updated_count} notification${response.updated_count === 1 ? '' : 's'} marked as read.`
+            : 'No unread notifications matched.';
+    } catch (error) {
+        errorMessage.value = error.message || 'Could not mark notifications as read.';
+    } finally {
+        notificationsBulkBusy.value = false;
+    }
+}
+
+async function deleteNotification(notificationId) {
+    errorMessage.value = '';
+    successMessage.value = '';
+    notificationBusyId.value = notificationId;
+    try {
+        const response = await requestJson(`/admin/api/notifications/${encodeURIComponent(notificationId)}`, {
+            method: 'DELETE',
+        });
+        adminNotificationUnreadCount.value = Number(response.unread_count) || 0;
+        await loadNotifications({ silent: true });
+        successMessage.value = 'Notification deleted.';
+    } catch (error) {
+        errorMessage.value = error.message || 'Could not delete this notification.';
+    } finally {
+        notificationBusyId.value = '';
+    }
+}
+
+async function clearReadNotifications() {
+    errorMessage.value = '';
+    successMessage.value = '';
+    notificationsBulkBusy.value = true;
+    try {
+        const response = await requestJson('/admin/api/notifications/read', {
+            method: 'DELETE',
+        });
+        adminNotificationUnreadCount.value = Number(response.unread_count) || 0;
+        await loadNotifications({ silent: true });
+        successMessage.value = response.deleted_count > 0
+            ? `Cleared ${response.deleted_count} read notification${response.deleted_count === 1 ? '' : 's'}.`
+            : 'No read notifications to clear.';
+    } catch (error) {
+        errorMessage.value = error.message || 'Could not clear read notifications.';
+    } finally {
+        notificationsBulkBusy.value = false;
     }
 }
 
@@ -2651,6 +2797,24 @@ onUnmounted(() => {
                     @test="testIntegration('brevo-email')"
                     @send-test-email="sendBrevoTestEmail"
                     @refresh="loadSection"
+                />
+
+                <AdminNotifications
+                    v-else-if="currentSection === 'notifications' && pageData"
+                    :data="pageData"
+                    :filters="notificationFilters"
+                    :refreshing="notificationsRefreshing"
+                    :busy-id="notificationBusyId"
+                    :bulk-busy="notificationsBulkBusy"
+                    @update-filters="updateNotificationFilters"
+                    @refresh="loadNotifications"
+                    @mark-read="markNotificationRead"
+                    @mark-unread="markNotificationUnread"
+                    @mark-all-read="markAllNotificationsRead"
+                    @delete="deleteNotification"
+                    @clear-read="clearReadNotifications"
+                    @open-job="openJobDetail"
+                    @open-customer="openCustomerAudit"
                 />
 
                 <AppContentEditor
