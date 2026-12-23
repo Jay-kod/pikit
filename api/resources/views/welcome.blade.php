@@ -224,11 +224,11 @@
                 <h1>Reliable goods collection, from pickup to destination.</h1>
                 <p class="lead">Request a pickup, choose a speed and package size, track the delivery, and stay informed at every step.</p>
                 <div class="actions">
-                    <a class="button button-primary" href="/downloads/pikit.apk" aria-label="Download current Pikit version 1.0.4">Download current version 1.0.4</a>
-                    <button class="button button-disabled" type="button" disabled aria-label="Previous version 1.0.3 is unavailable">Previous version 1.0.3 · unavailable</button>
+                    <a class="button button-primary" href="/downloads/pikit.apk" aria-label="Download current Pikit version 1.0.5">Download current version 1.0.5</a>
+                    <button class="button button-disabled" type="button" disabled aria-label="Previous version 1.0.4 is unavailable">Previous version 1.0.4 · unavailable</button>
                     <a class="button button-secondary" href="/login">Open browser preview</a>
                 </div>
-                <p class="version-note">Check Profile → App version in your installed app. If it is older than 1.0.4, download the current version above. The previous version is shown for comparison and is unavailable to download.</p>
+                <p class="version-note">Check Profile → App version in your installed app. If it is older than 1.0.5, download the current version above. The previous version is shown for comparison and is unavailable to download.</p>
             </div>
             <aside class="phone-card">
                 <div class="phone-card-inner">
@@ -256,7 +256,7 @@
                 <p class="kicker">Install</p>
                 <h2>Download and install the Android app.</h2>
                 <div class="install">
-                    <article class="step"><span>1</span><strong>Download Pikit</strong><p>Download current version 1.0.4 and save the APK to your Android device.</p></article>
+                    <article class="step"><span>1</span><strong>Download Pikit</strong><p>Download current version 1.0.5 and save the APK to your Android device.</p></article>
                     <article class="step"><span>2</span><strong>Allow this APK</strong><p>If Android asks, allow installation from this browser or file manager, then open Pikit.</p></article>
                 </div>
             </div>
