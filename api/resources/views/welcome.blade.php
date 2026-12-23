@@ -208,10 +208,18 @@
             color: var(--muted);
         }
 
-        .cta-row {
+        .cta-stack {
             display: flex;
             flex-direction: column;
-            gap: 12px;
+            gap: 10px;
+            max-width: 540px;
+        }
+
+        .download-row {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 10px;
+            align-items: stretch;
         }
 
         .btn {
@@ -222,6 +230,7 @@
             min-height: 50px;
             padding: 13px 22px;
             border-radius: 14px;
+            font-family: inherit;
             font-size: 15px;
             font-weight: 700;
             text-decoration: none;
@@ -232,6 +241,44 @@
             width: 18px;
             height: 18px;
             flex-shrink: 0;
+        }
+
+        .btn-download-tile {
+            width: 100%;
+            min-height: 60px;
+            padding: 11px 12px;
+            gap: 9px;
+            justify-content: flex-start;
+            text-align: left;
+            line-height: 1.25;
+        }
+
+        .btn-tile-copy {
+            display: flex;
+            flex-direction: column;
+            gap: 2px;
+            min-width: 0;
+        }
+
+        .btn-tile-label {
+            font-size: 13px;
+            font-weight: 750;
+            line-height: 1.25;
+        }
+
+        .btn-tile-meta {
+            font-size: 11px;
+            font-weight: 600;
+            opacity: 0.85;
+        }
+
+        .btn-disabled {
+            background: #f1f5f9;
+            color: #94a3b8;
+            border: 1px dashed #cbd5e1;
+            cursor: not-allowed;
+            box-shadow: none;
+            pointer-events: none;
         }
 
         .btn-primary {
@@ -844,9 +891,13 @@
         }
 
         @media (min-width: 640px) {
-            .cta-row {
-                flex-direction: row;
-                align-items: center;
+            .btn-download-tile {
+                padding: 13px 16px;
+                gap: 10px;
+            }
+
+            .btn-tile-label {
+                font-size: 14px;
             }
 
             .highlights-grid {
@@ -927,15 +978,32 @@
                         Book a vetted rider in seconds, see your exact delivery fare before checkout, and track every milestone from pickup photo to 4-digit drop-off PIN.
                     </p>
 
-                    <div class="cta-row">
-                        <a class="btn btn-primary" href="/downloads/pikit.apk" download="pikit.apk" aria-label="Download current Pikit version 1.0.6">
-                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                                <path d="M12 3v12"/>
-                                <path d="m7 10 5 5 5-5"/>
-                                <path d="M5 21h14"/>
-                            </svg>
-                            Download current version 1.0.6
-                        </a>
+                    <div class="cta-stack">
+                        <div class="download-row">
+                            <button type="button" class="btn btn-disabled btn-download-tile" disabled aria-disabled="true">
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                    <circle cx="12" cy="12" r="9"/>
+                                    <path d="m4.9 4.9 14.2 14.2"/>
+                                </svg>
+                                <span class="btn-tile-copy">
+                                    <span class="btn-tile-label">Previous version 1.0.5</span>
+                                    <span class="btn-tile-meta">Unavailable</span>
+                                </span>
+                            </button>
+
+                            <a class="btn btn-primary btn-download-tile" href="/downloads/pikit.apk" download="pikit.apk" aria-label="Download current Pikit version 1.0.6">
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                    <path d="M12 3v12"/>
+                                    <path d="m7 10 5 5 5-5"/>
+                                    <path d="M5 21h14"/>
+                                </svg>
+                                <span class="btn-tile-copy">
+                                    <span class="btn-tile-label">Download current version 1.0.6</span>
+                                    <span class="btn-tile-meta">@if (!empty($apkSizeLabel)) {{ $apkSizeLabel }} APK @else Latest APK @endif</span>
+                                </span>
+                            </a>
+                        </div>
+
                         <a class="btn btn-secondary" href="/login">
                             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                                 <rect x="3" y="4" width="18" height="14" rx="2"/>
