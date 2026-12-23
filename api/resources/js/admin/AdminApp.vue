@@ -37,6 +37,7 @@ const dashboardActivityLoading = ref(false);
 const dashboardActivityError = ref('');
 const query = ref('');
 const selectedStatus = ref('');
+const kycClearanceTab = ref('customer');
 const kycStatusDropdownOpen = ref(false);
 const kycStatusDropdown = ref(null);
 const kycStatusTrigger = ref(null);
@@ -237,7 +238,7 @@ const sectionDescription = computed(() => ({
     branding: 'Update the project icon and browser tab favicon.',
     'app-content': 'Edit welcome screens, announcements, help, legal copy, and notification templates.',
     admins: 'Manage administrator access.',
-    kyc: 'Review customer identity submissions. Each record and document requires Google Authenticator.',
+    kyc: 'Review customer government ID checks and rider onboarding clearances separately.',
     'admin-security': 'Manage Google Authenticator for serious administrative actions.',
     'audit-logs': 'A read-only record of administrative changes.',
 }[currentSection.value] || 'Review live operations data.'));
@@ -402,8 +403,28 @@ const riderSummaryCards = computed(() => {
         { label: 'Available now', value: rows.filter(row => row.status === 'approved' && row.available).length, note: 'Ready for jobs' },
     ];
 });
+const kycCustomerRows = computed(() => pageData.value?.rows || []);
+const kycRiderRows = computed(() => pageData.value?.rider_rows || []);
+const kycActiveRows = computed(() => (
+    kycClearanceTab.value === 'rider' ? kycRiderRows.value : kycCustomerRows.value
+));
+const kycTabCounts = computed(() => ({
+    customerTotal: pageData.value?.summary?.customer_total ?? kycCustomerRows.value.length,
+    customerPending: pageData.value?.summary?.customer_pending ?? kycCustomerRows.value.filter(row => row.status === 'pending').length,
+    riderTotal: pageData.value?.summary?.rider_total ?? kycRiderRows.value.length,
+    riderPending: pageData.value?.summary?.rider_pending ?? kycRiderRows.value.filter(row => row.status === 'pending').length,
+}));
+const filteredKycRows = computed(() => {
+    const rows = kycActiveRows.value;
+    const term = query.value.trim().toLowerCase();
+    return rows.filter(row => {
+        const matchesText = !term || Object.values(row).some(value => String(value ?? '').toLowerCase().includes(term));
+        const matchesStatus = !selectedStatus.value || String(row.status || '') === selectedStatus.value;
+        return matchesText && matchesStatus;
+    });
+});
 const kycStatusOptions = computed(() => {
-    const rows = pageData.value?.rows || [];
+    const rows = kycActiveRows.value;
     const statuses = [...new Set(rows.map(row => String(row.status || '')).filter(Boolean))].sort();
     return [
         { value: '', label: 'All statuses', count: rows.length },
@@ -469,6 +490,13 @@ function handleKycStatusMenuKeydown(event) {
     options[nextIndex]?.focus();
 }
 
+function selectKycClearanceTab(tab) {
+    if (kycClearanceTab.value === tab) return;
+    kycClearanceTab.value = tab;
+    selectedStatus.value = '';
+    kycStatusDropdownOpen.value = false;
+}
+
 function selectKycStatus(status) {
     selectedStatus.value = status;
     kycStatusDropdownOpen.value = false;
@@ -492,6 +520,7 @@ function navigate(section) {
     sidebarOpen.value = false;
     query.value = '';
     selectedStatus.value = '';
+    kycStatusDropdownOpen.value = false;
     selectedDepot.value = '';
     selectedRider.value = '';
     selectedCustomer.value = '';
@@ -2479,7 +2508,10 @@ onUnmounted(() => {
                 <section v-else-if="kycReviewLoading || kycReview" class="page-stack kyc-review-page" aria-labelledby="kyc-review-title">
                     <div class="page-heading-row">
                         <div>
-                            <p class="admin-kicker">Google Authenticator-protected identity record</p>
+                            <div class="kyc-review-kicker-row">
+                                <p class="admin-kicker">Google Authenticator-protected identity record</p>
+                                <span class="kyc-role-badge kyc-role-customer">Customer clearance</span>
+                            </div>
                             <h1 id="kyc-review-title">{{ kycReview?.customer?.name || 'Loading identity review' }}</h1>
                             <p v-if="kycReview" class="admin-muted">{{ kycReview.customer.email }} · {{ kycReview.customer.phone || 'No phone' }}</p>
                         </div>
@@ -3130,24 +3162,64 @@ onUnmounted(() => {
                 <section v-else-if="currentSection === 'kyc' && pageData" class="page-stack kyc-queue-page" aria-labelledby="kyc-queue-title">
                     <div class="page-heading-row">
                         <div>
-                            <p class="admin-kicker">Identity checks</p>
+                            <p class="admin-kicker">Identity &amp; clearance</p>
                             <h1 id="kyc-queue-title">{{ pageTitle }}</h1>
-                            <p class="admin-muted">Review customer submissions. Opening a record requires Google Authenticator.</p>
+                            <p class="admin-muted">
+                                {{
+                                    kycClearanceTab === 'rider'
+                                        ? 'Review rider onboarding clearance: government ID file, verified email status, and guarantor details.'
+                                        : 'Review customer identity submissions. Opening a record requires Google Authenticator.'
+                                }}
+                            </p>
                         </div>
                         <button class="admin-button" type="button" @click="loadSection">↻ Refresh</button>
                     </div>
-                    <section class="admin-card kyc-queue-tools" aria-label="Search and filter identity submissions">
+                    <section class="admin-card kyc-queue-tools" aria-label="Search and filter identity and clearance submissions">
                         <div class="kyc-queue-tools-heading">
                             <div>
-                                <h2>Review queue</h2>
-                                <p class="admin-muted">Find a submission by customer, email, ID type, or status.</p>
+                                <h2>Clearance queues</h2>
+                                <p class="admin-muted">Switch between Customer KYC clearance and Rider onboarding clearance.</p>
                             </div>
-                            <span class="kyc-security-label"><span class="workspace-pulse"></span>Protected review</span>
+                            <span class="kyc-security-label"><span class="workspace-pulse"></span>{{ kycClearanceTab === 'rider' ? 'Rider clearance scope' : 'Protected customer review' }}</span>
+                        </div>
+                        <div class="kyc-clearance-tabs" role="tablist" aria-label="Clearance type">
+                            <button
+                                type="button"
+                                role="tab"
+                                class="kyc-clearance-tab kyc-clearance-tab-customer"
+                                :class="{ 'kyc-clearance-tab-active': kycClearanceTab === 'customer' }"
+                                :aria-selected="kycClearanceTab === 'customer'"
+                                @click="selectKycClearanceTab('customer')"
+                            >
+                                <span class="kyc-tab-dot kyc-tab-dot-customer" aria-hidden="true"></span>
+                                <span class="kyc-tab-label">Customer clearance</span>
+                                <span class="kyc-tab-count">{{ kycTabCounts.customerTotal }}</span>
+                                <span v-if="kycTabCounts.customerPending" class="kyc-tab-pending">{{ kycTabCounts.customerPending }} pending</span>
+                            </button>
+                            <button
+                                type="button"
+                                role="tab"
+                                class="kyc-clearance-tab kyc-clearance-tab-rider"
+                                :class="{ 'kyc-clearance-tab-active': kycClearanceTab === 'rider' }"
+                                :aria-selected="kycClearanceTab === 'rider'"
+                                @click="selectKycClearanceTab('rider')"
+                            >
+                                <span class="kyc-tab-dot kyc-tab-dot-rider" aria-hidden="true"></span>
+                                <span class="kyc-tab-label">Rider clearance</span>
+                                <span class="kyc-tab-count">{{ kycTabCounts.riderTotal }}</span>
+                                <span v-if="kycTabCounts.riderPending" class="kyc-tab-pending kyc-tab-pending-rider">{{ kycTabCounts.riderPending }} pending</span>
+                            </button>
                         </div>
                         <div class="kyc-queue-filters">
                             <label class="search-wrap">
                                 <span aria-hidden="true">⌕</span>
-                                <input v-model="query" type="search" class="admin-input" placeholder="Search identity submissions…" aria-label="Search identity submissions">
+                                <input
+                                    v-model="query"
+                                    type="search"
+                                    class="admin-input"
+                                    :placeholder="kycClearanceTab === 'rider' ? 'Search rider clearances by name, email, vehicle, or guarantor…' : 'Search customer ID submissions…'"
+                                    :aria-label="kycClearanceTab === 'rider' ? 'Search rider clearances' : 'Search customer identity submissions'"
+                                >
                             </label>
                             <div ref="kycStatusDropdown" class="kyc-status-dropdown">
                                 <button
@@ -3170,7 +3242,7 @@ onUnmounted(() => {
                                 >
                                     <div class="kyc-status-menu-heading">
                                         <strong>Review status</strong>
-                                        <span>Counts in current list</span>
+                                        <span>Counts in active tab</span>
                                     </div>
                                     <div
                                         id="kyc-status-listbox"
@@ -3197,11 +3269,11 @@ onUnmounted(() => {
                                     </div>
                                 </div>
                             </div>
-                            <span class="result-count">{{ filteredRows.length }} matching</span>
+                            <span class="result-count">{{ filteredKycRows.length }} matching</span>
                         </div>
                     </section>
-                    <div v-if="filteredRows.length" class="kyc-review-list">
-                        <article v-for="row in filteredRows" :key="row.id" class="admin-card kyc-submission-card">
+                    <div v-if="kycClearanceTab === 'customer' && filteredKycRows.length" class="kyc-review-list">
+                        <article v-for="row in filteredKycRows" :key="`customer-${row.id}`" class="admin-card kyc-submission-card kyc-card-customer">
                             <div class="kyc-submission-heading">
                                 <div class="kyc-customer">
                                     <span class="kyc-customer-avatar" aria-hidden="true">{{ (row.customer || 'C').trim().slice(0, 1).toUpperCase() }}</span>
@@ -3210,7 +3282,10 @@ onUnmounted(() => {
                                         <p>{{ row.email || 'No email listed' }}</p>
                                     </div>
                                 </div>
-                                <span class="admin-badge" :class="statusClass(row.status)">{{ formatValue(row.status, { key: 'status' }) }}</span>
+                                <div class="kyc-heading-badges">
+                                    <span class="kyc-role-badge kyc-role-customer">Customer clearance</span>
+                                    <span class="admin-badge" :class="statusClass(row.status)">{{ formatValue(row.status, { key: 'status' }) }}</span>
+                                </div>
                             </div>
                             <dl class="kyc-submission-details">
                                 <div>
@@ -3248,10 +3323,75 @@ onUnmounted(() => {
                             </div>
                         </article>
                     </div>
+                    <div v-else-if="kycClearanceTab === 'rider' && filteredKycRows.length" class="kyc-review-list">
+                        <article v-for="row in filteredKycRows" :key="`rider-${row.id}`" class="admin-card kyc-submission-card kyc-card-rider">
+                            <div class="kyc-submission-heading">
+                                <div class="kyc-customer">
+                                    <span class="kyc-customer-avatar kyc-avatar-rider" aria-hidden="true">{{ (row.rider || 'R').trim().slice(0, 1).toUpperCase() }}</span>
+                                    <div class="kyc-customer-copy">
+                                        <h2>{{ row.rider || 'Rider' }}</h2>
+                                        <p>{{ row.email || 'No email listed' }}{{ row.phone ? ` · ${row.phone}` : '' }}</p>
+                                    </div>
+                                </div>
+                                <div class="kyc-heading-badges">
+                                    <span class="kyc-role-badge kyc-role-rider">Rider clearance</span>
+                                    <span class="admin-badge" :class="statusClass(row.status)">{{ formatValue(row.status, { key: 'status' }) }}</span>
+                                </div>
+                            </div>
+                            <dl class="kyc-submission-details kyc-rider-details">
+                                <div>
+                                    <dt>Vehicle</dt>
+                                    <dd>{{ row.vehicle ? row.vehicle.toUpperCase() : 'Not set' }}</dd>
+                                </div>
+                                <div>
+                                    <dt>Email status</dt>
+                                    <dd>{{ row.email_verified ? 'Verified' : 'Unverified' }}</dd>
+                                </div>
+                                <div>
+                                    <dt>Guarantor</dt>
+                                    <dd>{{ row.guarantor_name ? `${row.guarantor_name}${row.guarantor_phone ? ` (${row.guarantor_phone})` : ''}` : 'Not listed' }}</dd>
+                                </div>
+                                <div>
+                                    <dt>Submitted</dt>
+                                    <dd>{{ formatValue(row.submitted_at, { key: 'submitted_at' }) }}</dd>
+                                </div>
+                            </dl>
+                            <div class="kyc-submission-footer">
+                                <span class="admin-muted">{{ row.document_available ? 'Rider ID document on file.' : 'No ID document uploaded.' }}</span>
+                                <div class="kyc-submission-actions">
+                                    <a
+                                        v-if="row.id_document_url"
+                                        class="admin-button"
+                                        :href="row.id_document_url"
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                    >View ID document ↗</a>
+                                    <button
+                                        v-if="row.status !== 'approved' && row.email_verified"
+                                        class="admin-button admin-button-primary"
+                                        type="button"
+                                        @click="runAction('rider.approve', row.id, {})"
+                                    >{{ row.status === 'suspended' ? 'Restore clearance' : 'Approve clearance' }} <span aria-hidden="true">→</span></button>
+                                    <button
+                                        v-else-if="row.status === 'pending' && !row.email_verified"
+                                        class="admin-button"
+                                        type="button"
+                                        disabled
+                                    >Verify email first</button>
+                                    <button
+                                        v-if="row.status !== 'suspended'"
+                                        class="admin-button admin-button-danger"
+                                        type="button"
+                                        @click="openAction('rider.suspend', row)"
+                                    >Suspend</button>
+                                </div>
+                            </div>
+                        </article>
+                    </div>
                     <section v-else class="admin-card kyc-queue-empty empty-state">
                         <span class="empty-icon">⌕</span>
-                        <strong>{{ query || selectedStatus ? 'No matching submissions' : 'No identity submissions yet' }}</strong>
-                        <p class="admin-muted">{{ query || selectedStatus ? 'Try another search or clear the status filter.' : 'Customer identity submissions will appear here when received.' }}</p>
+                        <strong>{{ query || selectedStatus ? 'No matching clearances' : (kycClearanceTab === 'rider' ? 'No rider clearances yet' : 'No customer identity submissions yet') }}</strong>
+                        <p class="admin-muted">{{ query || selectedStatus ? 'Try another search or clear the status filter.' : (kycClearanceTab === 'rider' ? 'Rider verification and onboarding records will appear here.' : 'Customer identity submissions will appear here when received.') }}</p>
                         <button v-if="query || selectedStatus" class="admin-button" type="button" @click="query = ''; selectedStatus = ''">Clear filters</button>
                     </section>
                 </section>
@@ -4215,7 +4355,19 @@ onUnmounted(() => {
 .kyc-queue-tools-heading h2 { margin: 0; font-size: .95rem; }
 .kyc-queue-tools-heading p { margin: .25rem 0 0; font-size: .74rem; }
 .kyc-security-label { display: inline-flex; flex: 0 0 auto; align-items: center; gap: .5rem; border: 1px solid color-mix(in srgb, var(--admin-primary) 24%, var(--admin-border)); border-radius: 999px; background: color-mix(in srgb, var(--admin-primary) 8%, var(--admin-surface)); padding: .38rem .62rem; color: var(--admin-primary-strong); font-size: .68rem; font-weight: 700; }
-.kyc-queue-filters { display: grid; grid-template-columns: minmax(0, 1fr) minmax(10rem, 12rem) auto; align-items: center; gap: .7rem; margin-top: .9rem; }
+.kyc-clearance-tabs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .6rem; margin-top: .9rem; }
+.kyc-clearance-tab { display: flex; align-items: center; gap: .55rem; min-height: 2.85rem; padding: .6rem .85rem; border: 1px solid var(--admin-border); border-radius: .75rem; background: var(--admin-surface-raised); color: var(--admin-muted); font-size: .8rem; font-weight: 700; text-align: left; transition: border-color 140ms ease, background-color 140ms ease, color 140ms ease; }
+.kyc-clearance-tab:hover { border-color: color-mix(in srgb, var(--admin-primary) 40%, var(--admin-border)); color: var(--admin-text); }
+.kyc-clearance-tab-customer.kyc-clearance-tab-active { border-color: color-mix(in srgb, var(--admin-primary) 45%, var(--admin-border)); background: color-mix(in srgb, var(--admin-primary) 12%, var(--admin-surface)); color: var(--admin-text); }
+.kyc-clearance-tab-rider.kyc-clearance-tab-active { border-color: color-mix(in srgb, #38bdf8 48%, var(--admin-border)); background: color-mix(in srgb, #38bdf8 12%, var(--admin-surface)); color: var(--admin-text); }
+.kyc-tab-dot { width: .5rem; height: .5rem; border-radius: 999px; flex: 0 0 auto; }
+.kyc-tab-dot-customer { background: var(--admin-primary); }
+.kyc-tab-dot-rider { background: #38bdf8; }
+.kyc-tab-label { flex: 1 1 auto; min-width: 0; }
+.kyc-tab-count { border-radius: 999px; background: var(--admin-surface); border: 1px solid var(--admin-border); padding: .12rem .48rem; color: var(--admin-text); font-size: .68rem; font-variant-numeric: tabular-nums; }
+.kyc-tab-pending { border-radius: 999px; background: color-mix(in srgb, var(--admin-warning) 16%, transparent); color: var(--admin-warning); padding: .12rem .48rem; font-size: .66rem; font-weight: 700; white-space: nowrap; }
+.kyc-tab-pending-rider { background: color-mix(in srgb, #38bdf8 18%, transparent); color: #38bdf8; }
+.kyc-queue-filters { display: grid; grid-template-columns: minmax(0, 1fr) minmax(10rem, 12rem) auto; align-items: center; gap: .7rem; margin-top: .8rem; }
 .kyc-queue-filters .result-count { margin-left: 0; }
 .kyc-status-dropdown { position: relative; min-width: 0; }
 .kyc-status-trigger { display: flex; width: 100%; min-height: 2.8rem; align-items: center; justify-content: space-between; gap: .7rem; padding: .65rem .8rem; text-align: left; }
@@ -4235,13 +4387,25 @@ onUnmounted(() => {
 .kyc-status-option-check { color: var(--admin-primary); font-size: .85rem; font-weight: 800; text-align: center; }
 .kyc-review-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .9rem; }
 .kyc-submission-card { min-width: 0; padding: 1rem 1.1rem; }
+.kyc-card-customer { border-top: 2px solid color-mix(in srgb, var(--admin-primary) 55%, var(--admin-border)); }
+.kyc-card-rider { border-top: 2px solid color-mix(in srgb, #38bdf8 65%, var(--admin-border)); }
 .kyc-submission-heading { display: flex; min-width: 0; align-items: flex-start; justify-content: space-between; gap: .75rem; }
+.kyc-heading-badges { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: .4rem; flex: 0 0 auto; }
+.kyc-review-kicker-row { display: flex; flex-wrap: wrap; align-items: center; gap: .55rem; margin-bottom: .15rem; }
+.kyc-role-badge { display: inline-flex; align-items: center; border-radius: 999px; padding: .18rem .52rem; font-size: .66rem; font-weight: 750; letter-spacing: .02em; white-space: nowrap; }
+.kyc-role-customer { border: 1px solid color-mix(in srgb, var(--admin-primary) 34%, transparent); background: color-mix(in srgb, var(--admin-primary) 12%, transparent); color: var(--admin-primary); }
+.kyc-role-rider { border: 1px solid color-mix(in srgb, #38bdf8 40%, transparent); background: color-mix(in srgb, #38bdf8 12%, transparent); color: #38bdf8; }
+:root[data-theme='light'] .kyc-role-rider,
+:root[data-theme='light'] .kyc-tab-pending-rider { color: #0369a1; }
 .kyc-customer { display: flex; min-width: 0; align-items: center; gap: .7rem; }
 .kyc-customer-avatar { display: grid; width: 2.5rem; height: 2.5rem; flex: 0 0 auto; place-items: center; border: 1px solid color-mix(in srgb, var(--admin-primary) 26%, var(--admin-border)); border-radius: .75rem; background: color-mix(in srgb, var(--admin-primary) 9%, var(--admin-surface-raised)); color: var(--admin-primary-strong); font-size: .9rem; font-weight: 750; }
+.kyc-avatar-rider { border-color: color-mix(in srgb, #38bdf8 34%, var(--admin-border)); background: color-mix(in srgb, #38bdf8 11%, var(--admin-surface-raised)); color: #38bdf8; }
+:root[data-theme='light'] .kyc-avatar-rider { color: #0369a1; }
 .kyc-customer-copy { min-width: 0; }
 .kyc-customer-copy h2 { overflow: hidden; margin: 0; font-size: .9rem; text-overflow: ellipsis; white-space: nowrap; }
 .kyc-customer-copy p { overflow: hidden; margin: .2rem 0 0; color: var(--admin-muted); font-size: .71rem; text-overflow: ellipsis; white-space: nowrap; }
 .kyc-submission-details { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .65rem; margin: 1rem 0; border-top: 1px solid var(--admin-border); border-bottom: 1px solid var(--admin-border); padding: .8rem 0; }
+.kyc-rider-details { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .kyc-submission-details div { min-width: 0; }
 .kyc-submission-details dt { color: var(--admin-muted); font-size: .64rem; }
 .kyc-submission-details dd { overflow-wrap: anywhere; margin: .25rem 0 0; font-size: .74rem; font-weight: 650; }

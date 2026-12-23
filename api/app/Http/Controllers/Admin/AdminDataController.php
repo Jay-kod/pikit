@@ -1000,8 +1000,59 @@ class AdminDataController
 
     private function kyc(): array
     {
+        $customerRows = KycSubmission::query()
+            ->with('user:id,name,email')
+            ->orderByRaw("CASE WHEN status = 'pending' THEN 0 ELSE 1 END")
+            ->latest()
+            ->limit(200)
+            ->get()
+            ->map(fn (KycSubmission $submission): array => [
+                'id' => $submission->id,
+                'clearance_type' => 'customer',
+                'customer' => $submission->user?->name,
+                'email' => $submission->user?->email,
+                'id_type' => $submission->id_type,
+                'id_last_four' => substr((string) $submission->id_number, -4),
+                'status' => $submission->status,
+                'document_available' => Storage::disk('private')->exists($submission->document_path),
+                'submitted_at' => $submission->created_at?->toIso8601String(),
+            ])
+            ->values();
+
+        $riderRows = Rider::query()
+            ->with('user:id,name,email,phone,email_verified_at')
+            ->orderByRaw("CASE WHEN status = 'pending' THEN 0 ELSE 1 END")
+            ->latest()
+            ->limit(200)
+            ->get()
+            ->map(function (Rider $rider): array {
+                $documentAvailable = filled($rider->id_document_path)
+                    && Storage::disk('private')->exists($rider->id_document_path);
+
+                return [
+                    'id' => $rider->id,
+                    'user_id' => $rider->user_id,
+                    'clearance_type' => 'rider',
+                    'rider' => $rider->user?->name,
+                    'email' => $rider->user?->email,
+                    'phone' => $rider->user?->phone,
+                    'email_verified' => $rider->user?->email_verified_at !== null,
+                    'vehicle' => $rider->vehicle_type?->value,
+                    'guarantor_name' => $rider->guarantor_name,
+                    'guarantor_phone' => $rider->guarantor_phone,
+                    'status' => $rider->status?->value,
+                    'document_available' => $documentAvailable,
+                    'id_document_url' => $documentAvailable
+                        ? URL::temporarySignedRoute('admin.riders.document', now()->addMinutes(15), ['rider' => $rider])
+                        : null,
+                    'submitted_at' => $rider->created_at?->toIso8601String(),
+                    'approved_at' => $rider->approved_at?->toIso8601String(),
+                ];
+            })
+            ->values();
+
         return [
-            'title' => 'Customer identity reviews',
+            'title' => 'Identity & clearance reviews',
             'columns' => [
                 ['key' => 'customer', 'label' => 'Customer'],
                 ['key' => 'email', 'label' => 'Email'],
@@ -1010,23 +1061,14 @@ class AdminDataController
                 ['key' => 'status', 'label' => 'Status'],
                 ['key' => 'submitted_at', 'label' => 'Submitted'],
             ],
-            'rows' => KycSubmission::query()
-                ->with('user:id,name,email')
-                ->orderByRaw("CASE WHEN status = 'pending' THEN 0 ELSE 1 END")
-                ->latest()
-                ->limit(200)
-                ->get()
-                ->map(fn (KycSubmission $submission): array => [
-                    'id' => $submission->id,
-                    'customer' => $submission->user?->name,
-                    'email' => $submission->user?->email,
-                    'id_type' => $submission->id_type,
-                    'id_last_four' => substr((string) $submission->id_number, -4),
-                    'status' => $submission->status,
-                    'document_available' => Storage::disk('private')->exists($submission->document_path),
-                    'submitted_at' => $submission->created_at?->toIso8601String(),
-                ])
-                ->values(),
+            'rows' => $customerRows,
+            'rider_rows' => $riderRows,
+            'summary' => [
+                'customer_total' => $customerRows->count(),
+                'customer_pending' => $customerRows->where('status', 'pending')->count(),
+                'rider_total' => $riderRows->count(),
+                'rider_pending' => $riderRows->where('status', 'pending')->count(),
+            ],
         ];
     }
 

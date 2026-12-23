@@ -12,6 +12,7 @@ use App\Models\KycSubmission;
 use App\Models\Payment;
 use App\Models\Refund;
 use App\Models\RefundDetailsRequest;
+use App\Models\Rider;
 use App\Models\SavedPlace;
 use App\Models\User;
 use App\Notifications\CustomerAppNotification;
@@ -917,5 +918,53 @@ class AccountFeaturesTest extends TestCase
         ]);
         $this->assertSame(1, $customer->notifications()->count());
         Bus::assertDispatched(SendCustomerPushNotification::class, fn (SendCustomerPushNotification $job): bool => $job->data['section'] === 'identity');
+    }
+
+    public function test_admin_kyc_queue_separates_customer_and_rider_clearances(): void
+    {
+        Storage::fake('private');
+        $customer = User::factory()->create();
+        $riderUser = User::factory()->create([
+            'role' => UserRole::RIDER,
+            'email_verified_at' => now(),
+        ]);
+        $admin = User::factory()->create([
+            'role' => UserRole::ADMIN,
+            'status' => UserStatus::ACTIVE,
+        ]);
+
+        $customerPath = UploadedFile::fake()->create('customer-id.pdf', 100, 'application/pdf')
+            ->store('kyc/'.$customer->id, 'private');
+        $riderPath = UploadedFile::fake()->create('rider-id.pdf', 100, 'application/pdf')
+            ->store('riders/ids', 'private');
+
+        $customer->kycSubmissions()->create([
+            'id_type' => 'nin',
+            'id_number' => '12345678901',
+            'id_number_digest' => hash_hmac('sha256', '12345678901', (string) config('app.key')),
+            'document_path' => $customerPath,
+            'status' => 'pending',
+            'consented_at' => now(),
+            'consent_version' => 'v1',
+        ]);
+
+        Rider::factory()->create([
+            'user_id' => $riderUser->id,
+            'status' => 'pending',
+            'id_document_path' => $riderPath,
+            'guarantor_name' => 'Amina Bello',
+            'guarantor_phone' => '08012345678',
+        ]);
+
+        $response = $this->actingAs($admin)
+            ->getJson('/admin/api/sections/kyc')
+            ->assertOk()
+            ->assertJsonPath('rows.0.clearance_type', 'customer')
+            ->assertJsonPath('rider_rows.0.clearance_type', 'rider')
+            ->assertJsonPath('rider_rows.0.document_available', true)
+            ->assertJsonPath('summary.customer_pending', 1)
+            ->assertJsonPath('summary.rider_pending', 1);
+
+        $this->assertNotEmpty($response->json('rider_rows.0.id_document_url'));
     }
 }
