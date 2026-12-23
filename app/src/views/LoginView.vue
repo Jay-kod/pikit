@@ -1,7 +1,12 @@
 <template>
   <div class="screen-safe mx-auto flex max-w-md flex-col justify-between bg-gray-50 p-6 text-gray-900 dark:bg-gray-950 dark:text-gray-100">
     <div class="pt-8">
-      <img src="/pikit-mark.svg" alt="Pikit" class="mb-5 h-14 w-14 rounded-2xl shadow-md shadow-emerald-900/15">
+      <div class="mb-5 flex items-start justify-between gap-3">
+        <img src="/pikit-mark.svg" alt="Pikit" class="h-14 w-14 rounded-2xl shadow-md shadow-emerald-900/15">
+        <span class="inline-flex items-center rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-[11px] font-bold tracking-wide text-emerald-800 dark:border-emerald-900/70 dark:bg-emerald-950/50 dark:text-emerald-300" aria-label="App version">
+          v{{ appVersion }}
+        </span>
+      </div>
       <h1 class="text-2xl font-extrabold tracking-tight text-gray-900 dark:text-gray-100">
         {{
           mode === 'register'
@@ -263,10 +268,12 @@ import { authService, isLocalTestLoginEnabled } from '../services/auth';
 import { useAuthStore } from '../stores/auth';
 import PasswordInput from '../components/common/PasswordInput.vue';
 import { getPasswordRequirements, getPasswordStrength, PASSWORD_STRENGTH_THRESHOLD } from '../utils/passwordStrength';
+import appPackage from '../../package.json';
 
 const route = useRoute();
 const router = useRouter();
 const authStore = useAuthStore();
+const appVersion = appPackage.version;
 const showTestLogin = isLocalTestLoginEnabled;
 const mode = ref('login');
 const accountType = ref('customer');
