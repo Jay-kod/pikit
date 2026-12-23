@@ -6,19 +6,22 @@ use App\Enums\JobStatus;
 use App\Events\JobStatusChanged;
 use App\Models\Depot;
 use App\Models\Job;
+use App\Models\JobDraft;
 use App\Models\JobPriceLine;
 use App\Models\JobStatusHistory;
 use App\Models\SizeTier;
 use App\Models\SpeedTier;
 use App\Models\User;
-use App\Services\Pricing\PriceCalculator;
+use App\Services\Pricing\DeliveryAreaService;
+use App\Services\Pricing\SignedDeliveryQuote;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 class CreateJob
 {
     public function __construct(
-        protected PriceCalculator $priceCalculator
+        protected SignedDeliveryQuote $signedQuote,
+        protected DeliveryAreaService $deliveryAreas,
     ) {}
 
     /**
@@ -26,28 +29,27 @@ class CreateJob
      *
      * @param  array<string, mixed>  $data
      */
-    public function execute(User $customer, array $data): Job
+    public function execute(User $customer, array $data, ?JobDraft $draft = null): Job
     {
-        return DB::transaction(function () use ($customer, $data) {
-            $depot = Depot::findOrFail($data['depot_id']);
+        $quote = $this->signedQuote->resolve($data['quote_token'], $data);
+        $this->deliveryAreas->assertDestinationSupported(
+            (float) $data['dropoff_lat'],
+            (float) $data['dropoff_lng'],
+        );
+
+        return DB::transaction(function () use ($customer, $data, $quote, $draft) {
+            $depot = Depot::query()
+                ->where('is_active', true)
+                ->findOrFail($data['depot_id']);
             $speedTier = SpeedTier::findOrFail($data['speed_tier_id']);
             $sizeTier = SizeTier::findOrFail($data['size_tier_id']);
 
-            $dropoffLat = isset($data['dropoff_lat']) ? (float) $data['dropoff_lat'] : null;
-            $dropoffLng = isset($data['dropoff_lng']) ? (float) $data['dropoff_lng'] : null;
-
-            // Recalculate price server-side (never trust client prices)
-            $quote = $this->priceCalculator->quote(
-                depot: $depot,
-                speedTier: $speedTier,
-                sizeTier: $sizeTier,
-                dropoffLat: $dropoffLat,
-                dropoffLng: $dropoffLng
-            );
+            $dropoffLat = (float) $data['dropoff_lat'];
+            $dropoffLng = (float) $data['dropoff_lng'];
 
             // Generate unique human-friendly reference: PKT-XXXXX
             do {
-                $reference = 'PKT-' . strtoupper(Str::random(5));
+                $reference = 'PKT-'.strtoupper(Str::random(5));
             } while (Job::where('reference', $reference)->exists());
 
             // Generate random 4-digit PIN (encrypted at rest by Model cast)
@@ -57,17 +59,19 @@ class CreateJob
                 'reference' => $reference,
                 'customer_id' => $customer->id,
                 'depot_id' => $depot->id,
-                'waybill_number' => $data['waybill_number'] ?? null,
+                'waybill_number' => $data['waybill_number'],
                 'goods_description' => $data['goods_description'],
                 'size_tier_id' => $sizeTier->id,
                 'speed_tier_id' => $speedTier->id,
                 'collector_name' => $data['collector_name'],
                 'collector_phone' => $data['collector_phone'],
                 'collector_note' => $data['collector_note'] ?? null,
-                'dropoff_address' => $data['dropoff_address'],
+                'dropoff_address' => trim((string) ($data['dropoff_address'] ?? '')) ?: 'Pinned location',
                 'dropoff_landmark' => $data['dropoff_landmark'],
                 'dropoff_lat' => $dropoffLat,
                 'dropoff_lng' => $dropoffLng,
+                'dropoff_pin_confirmed_at' => now(),
+                'pickup_ready_confirmed_at' => now(),
                 'receiver_name' => $data['receiver_name'],
                 'receiver_phone' => $data['receiver_phone'],
                 'distance_km' => $quote['distance_km'],
@@ -111,6 +115,8 @@ class CreateJob
                 actor: $customer,
                 note: 'Job created'
             ));
+
+            $draft?->delete();
 
             return $job->load(['depot', 'speedTier', 'sizeTier', 'priceLines', 'statusHistory']);
         });

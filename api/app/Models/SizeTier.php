@@ -14,6 +14,7 @@ class SizeTier extends Model
         'name',
         'fee_kobo',
         'description',
+        'max_weight_kg',
         'is_active',
     ];
 
@@ -21,6 +22,7 @@ class SizeTier extends Model
     {
         return [
             'fee_kobo' => 'integer',
+            'max_weight_kg' => 'decimal:2',
             'is_active' => 'boolean',
         ];
     }

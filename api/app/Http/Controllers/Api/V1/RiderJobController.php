@@ -5,15 +5,18 @@ namespace App\Http\Controllers\Api\V1;
 use App\Actions\Jobs\TransitionJobStatus;
 use App\Actions\Jobs\UploadJobPhoto;
 use App\Actions\Jobs\VerifyDeliveryPin;
+use App\Actions\Jobs\VerifyJobLoad;
 use App\Enums\JobStatus;
 use App\Enums\PhotoType;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Rider\UpdateJobStatusRequest;
 use App\Http\Requests\Rider\UploadJobPhotoRequest;
 use App\Http\Requests\Rider\VerifyDeliveryPinRequest;
+use App\Http\Requests\Rider\VerifyJobLoadRequest;
 use App\Http\Resources\JobPhotoResource;
 use App\Http\Resources\JobResource;
 use App\Models\Job;
+use App\Models\SizeTier;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
@@ -63,7 +66,7 @@ class RiderJobController extends Controller
         $this->authorize('view', $job);
 
         return new JobResource(
-            $job->load(['depot', 'customer', 'photos', 'statusHistory.actor', 'priceLines'])
+            $job->load(['depot', 'customer', 'sizeTier', 'verifiedSizeTier', 'photos', 'statusHistory.actor', 'priceLines'])
         );
     }
 
@@ -113,6 +116,37 @@ class RiderJobController extends Controller
             'photo' => new JobPhotoResource($photo),
             'message' => 'Proof photo uploaded successfully.',
         ], Response::HTTP_CREATED);
+    }
+
+    /**
+     * Record rider-verified physical weight/size at the depot.
+     */
+    public function verifyLoad(
+        VerifyJobLoadRequest $request,
+        Job $job,
+        VerifyJobLoad $action
+    ): JsonResponse {
+        $this->authorize('updateRiderStatus', $job);
+
+        $verifiedSizeTier = SizeTier::query()->findOrFail($request->validated('verified_size_tier_id'));
+        $weight = $request->validated('verified_weight_kg');
+
+        $updatedJob = $action->execute(
+            job: $job,
+            actor: $request->user(),
+            verifiedSizeTier: $verifiedSizeTier,
+            verifiedWeightKg: $weight !== null ? (float) $weight : null,
+            note: $request->validated('note'),
+        );
+
+        $requiresApproval = $updatedJob->load_approval_status === 'pending';
+
+        return response()->json([
+            'job' => new JobResource($updatedJob),
+            'message' => $requiresApproval
+                ? 'Load verified. Waiting for customer approval of the updated delivery fee before pickup.'
+                : 'Load verified and matches the quoted fee.',
+        ], Response::HTTP_OK);
     }
 
     /**

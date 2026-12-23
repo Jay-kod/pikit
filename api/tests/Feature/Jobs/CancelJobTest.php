@@ -95,6 +95,29 @@ class CancelJobTest extends TestCase
             ->assertJsonPath('job.status', JobStatus::CANCELLED->value);
     }
 
+    public function test_customer_can_cancel_job_at_depot_and_reason_is_persisted(): void
+    {
+        $riderUser = User::factory()->create(['role' => UserRole::RIDER]);
+        Rider::factory()->approved()->create(['user_id' => $riderUser->id]);
+
+        $job = Job::factory()->create([
+            'customer_id' => $this->customer->id,
+            'rider_id' => $riderUser->id,
+            'status' => JobStatus::AT_DEPOT,
+        ]);
+
+        $this->actingAs($this->customer, 'sanctum')
+            ->postJson("/api/v1/jobs/{$job->id}/cancel", [
+                'reason' => 'Package delayed at park',
+            ])
+            ->assertOk()
+            ->assertJsonPath('job.status', JobStatus::CANCELLED->value);
+
+        $fresh = $job->fresh();
+        $this->assertEquals(JobStatus::CANCELLED, $fresh->status);
+        $this->assertSame('Package delayed at park', $fresh->cancel_reason);
+    }
+
     public function test_customer_cannot_cancel_job_after_picked_up(): void
     {
         $job = Job::factory()->create([

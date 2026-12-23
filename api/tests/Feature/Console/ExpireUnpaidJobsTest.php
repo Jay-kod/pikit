@@ -5,6 +5,7 @@ namespace Tests\Feature\Console;
 use App\Enums\JobStatus;
 use App\Enums\UserRole;
 use App\Models\Job;
+use App\Models\Setting;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -56,5 +57,30 @@ class ExpireUnpaidJobsTest extends TestCase
 
         // Paid job remains paid
         $this->assertEquals(JobStatus::PAID, $paidJob->fresh()->status);
+    }
+
+    public function test_artisan_command_uses_admin_setting_when_option_omitted(): void
+    {
+        User::factory()->create(['role' => UserRole::ADMIN]);
+        $customer = User::factory()->create(['role' => UserRole::CUSTOMER]);
+        Setting::set('unpaid_job_expiry_minutes', '30');
+
+        $expiredJob = Job::factory()->create([
+            'customer_id' => $customer->id,
+            'status' => JobStatus::AWAITING_PAYMENT,
+            'created_at' => now()->subMinutes(45),
+        ]);
+        $freshJob = Job::factory()->create([
+            'customer_id' => $customer->id,
+            'status' => JobStatus::AWAITING_PAYMENT,
+            'created_at' => now()->subMinutes(15),
+        ]);
+
+        $this->artisan('jobs:expire-unpaid')
+            ->expectsOutput('Successfully expired 1 unpaid delivery job(s).')
+            ->assertSuccessful();
+
+        $this->assertEquals(JobStatus::CANCELLED, $expiredJob->fresh()->status);
+        $this->assertEquals(JobStatus::AWAITING_PAYMENT, $freshJob->fresh()->status);
     }
 }

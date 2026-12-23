@@ -2,6 +2,7 @@
 
 namespace App\Services\Auth;
 
+use App\Services\IntegrationCredentialService;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Validation\ValidationException;
 
@@ -22,6 +23,15 @@ class GoogleAuthService
      */
     public function verifyIdToken(string $idToken): array
     {
+        $clientIds = app(IntegrationCredentialService::class)->googleClientIds();
+        $webClientId = $clientIds['web'];
+
+        if (! is_string($webClientId) || trim($webClientId) === '') {
+            throw ValidationException::withMessages([
+                'id_token' => ['Google sign-in is not configured. Configure a Web OAuth client ID first.'],
+            ]);
+        }
+
         $response = Http::get('https://oauth2.googleapis.com/tokeninfo', [
             'id_token' => $idToken,
         ]);
@@ -42,15 +52,11 @@ class GoogleAuthService
             ]);
         }
 
-        // 2. Verify audience if configured
+        // 2. Verify audience against the configured OAuth clients
         $aud = $payload['aud'] ?? '';
-        $allowedAudiences = array_filter([
-            config('services.google.client_id_web'),
-            config('services.google.client_id_android'),
-            config('services.google.client_id_ios'),
-        ]);
+        $allowedAudiences = array_filter($clientIds, fn ($clientId): bool => is_string($clientId) && trim($clientId) !== '');
 
-        if (! empty($allowedAudiences) && ! in_array($aud, $allowedAudiences, true)) {
+        if (! in_array($aud, $allowedAudiences, true)) {
             throw ValidationException::withMessages([
                 'id_token' => ['The token audience does not match this application.'],
             ]);
@@ -69,6 +75,12 @@ class GoogleAuthService
         if (! $emailVerified) {
             throw ValidationException::withMessages([
                 'id_token' => ['The Google account email is not verified.'],
+            ]);
+        }
+
+        if (! filter_var($payload['email'] ?? null, FILTER_VALIDATE_EMAIL)) {
+            throw ValidationException::withMessages([
+                'id_token' => ['The Google token does not contain a valid email address.'],
             ]);
         }
 

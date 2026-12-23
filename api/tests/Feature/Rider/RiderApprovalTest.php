@@ -18,9 +18,12 @@ class RiderApprovalTest extends TestCase
     public function test_admin_can_approve_pending_rider(): void
     {
         $admin = User::factory()->create(['role' => UserRole::ADMIN]);
-        $user = User::factory()->create(['role' => UserRole::CUSTOMER]);
+        $user = User::factory()->create([
+            'role' => UserRole::CUSTOMER,
+            'email_verified_at' => now(),
+        ]);
 
-        $rider = Rider::create([
+        $rider = Rider::factory()->create([
             'user_id' => $user->id,
             'status' => RiderStatus::PENDING,
             'is_available' => false,
@@ -38,6 +41,27 @@ class RiderApprovalTest extends TestCase
 
         // User role promoted to rider
         $this->assertEquals(UserRole::RIDER, $user->fresh()->role);
+    }
+
+    public function test_unverified_user_cannot_have_a_rider_application_approved(): void
+    {
+        $admin = User::factory()->create(['role' => UserRole::ADMIN]);
+        $user = User::factory()->unverified()->create(['role' => UserRole::CUSTOMER]);
+        $rider = Rider::factory()->create([
+            'user_id' => $user->id,
+            'status' => RiderStatus::PENDING,
+            'vehicle_type' => VehicleType::BIKE,
+        ]);
+
+        try {
+            app(ApproveRider::class)->execute($rider, $admin);
+            $this->fail('An unverified rider account must not be approved.');
+        } catch (\Illuminate\Validation\ValidationException $exception) {
+            $this->assertArrayHasKey('rider', $exception->errors());
+        }
+
+        $this->assertSame(RiderStatus::PENDING, $rider->fresh()->status);
+        $this->assertSame(UserRole::CUSTOMER, $user->fresh()->role);
     }
 
     public function test_approved_rider_can_toggle_availability(): void

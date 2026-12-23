@@ -5,6 +5,29 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [Unreleased]
+
+### Changed
+- **Admin pricing:** Present distance fees as kilometer ranges and size/speed fees as cards with Naira-formatted amounts; save entered fees in integer kobo.
+- **Integration credentials:** Made server-only secrets (`google-routes` API key and `paystack` secret key) write-only in the admin API/UI, returning masked suffixes only.
+- **Admin panel:** Removed the legacy `/filament-legacy` Filament panel so all privileged actions enforce the custom dashboard's TOTP/WebAuthn step-up protections.
+- **Job lifecycle & cancellation:** Allowed `at_depot` -> `cancelled` to match policy/UI, persisted `cancel_reason`, added `job.complete` admin action and hourly `jobs:complete-delivered` command, and added optional job outcome (`completed`/`cancelled`) on dispute resolution.
+- **Payments & webhooks:** Added currency verification, late-payment ops notifications, durable unprocessed `webhook_events` tracking, Paystack Refund API option (`via_paystack`), and remaining-refundable amount guards.
+- **Schedulers & mobile security:** Wired `jobs:expire-unpaid` to `unpaid_job_expiry_minutes`, wired `jobs:alert-stuck` to ops notifications, added missing API rate limits, hardened `VerifyDeliveryPin` with row locking + `hash_equals`, published `api/config/cors.php`, disabled `android:allowBackup`, hardened biometric Keystore token storage, and updated Docker to `php:8.4-apache` with admin asset build, queue worker, and scheduler.
+
+### Added
+- **Admin riders:** Create rider accounts on a dedicated page, with email verification, TOTP protection, and the existing approval/availability workflow.
+- **Rider mobile UI:** Added Rider application, dashboard/availability toggle, and job execution screens (status steps, proof photo upload, Delivery PIN verification, failure reporting) plus Rider Portal/Become a Rider navigation.
+- **Rider readiness upgrades:** Enabled email/password sign-in, email verification, and password reset for approved riders (admin remains blocked); marked admin-created rider profiles complete on creation; blocked suspended riders in `JobPolicy`; dispatched FCM push notifications to riders on job status/reassignment events; added earnings/payout/count `stats` to `GET /api/v1/rider/profile`; added rider-first routing & 3-tab rider navigation (`Jobs`, `Alerts`, `Account`), notification/push deep-linking to `rider-job-detail`, earnings summary cards, live 15s polling, refresh button, Google Maps direction links, customer contact card, and status timeline.
+- **Rider load verification & customer re-quote approval:** Added migration columns on `jobs` (`verified_size_tier_id`, `verified_weight_kg`, `load_adjustment_kobo`, `load_approval_status`, `load_verification_note`, `load_verified_by`, `load_verified_at`, `load_approval_decided_at`), `VerifyJobLoad` and `DecideJobLoadApproval` actions, `POST /api/v1/rider/jobs/{job}/verify-load` and `POST /api/v1/jobs/{job}/load-approval` endpoints, pickup gating in `TransitionJobStatus`, `load_verification` in `JobResource` and admin `jobDetail`, plus Rider and Customer approval UI cards and `LoadVerificationTest`.
+- **Landing page APK route & test suite alignment:** Registered `/downloads/pikit.apk` alongside `/downloads/pikit-p2.apk` and aligned `LandingPageTest`, `AccountFeaturesTest`, and `AppContentTest` with current v1.0.4 copy and TOTP step-up protections.
+- **Native Paystack return flow:** Opened checkout externally on native platforms and added return-focus polling plus a manual "Check payment status" action.
+
+## [1.0.4] - 2026-12-18
+
+### Fixed
+- **Saved places:** Keep typed address text with the confirmed map pin and show missing place-name/address errors beside the save button.
+
 ## [0.4.0] - 2026-11-16 (Phase 4: Mobile UI & Design System)
 
 ### Added

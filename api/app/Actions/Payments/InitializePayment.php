@@ -44,7 +44,14 @@ class InitializePayment
         $payment->status = PaymentStatus::INITIALIZED;
         $payment->save();
 
-        $paystackData = $this->paystack->initializeTransaction($job, $customer, $reference);
+        try {
+            $paystackData = $this->paystack->initializeTransaction($job, $customer, $reference);
+        } catch (ValidationException $exception) {
+            $payment->status = PaymentStatus::FAILED;
+            $payment->save();
+
+            throw $exception;
+        }
 
         return [
             'payment' => $payment,

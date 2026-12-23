@@ -1,9 +1,5 @@
 import { createRouter, createWebHistory } from 'vue-router';
-import HomeView from '../views/HomeView.vue';
-import OnboardingView from '../views/OnboardingView.vue';
-import LoginView from '../views/LoginView.vue';
-import ProfileCompletionView from '../views/ProfileCompletionView.vue';
-import BiometricPromptView from '../views/BiometricPromptView.vue';
+import { Capacitor } from '@capacitor/core';
 import { useAuthStore } from '../stores/auth';
 import { authService } from '../services/auth';
 
@@ -11,32 +7,80 @@ const routes = [
   {
     path: '/',
     name: 'home',
-    component: HomeView,
-    meta: { requiresAuth: true },
+    component: () => import('../views/HomeView.vue'),
+    meta: { requiresAuth: true, appShell: true },
+  },
+  {
+    path: '/deliveries',
+    name: 'deliveries',
+    component: () => import('../views/DeliveriesView.vue'),
+    meta: { requiresAuth: true, appShell: true },
+  },
+  {
+    path: '/settings',
+    name: 'settings',
+    component: () => import('../views/SettingsView.vue'),
+    meta: { requiresAuth: true, appShell: true },
+  },
+  {
+    path: '/notifications',
+    name: 'notifications',
+    component: () => import('../views/NotificationsView.vue'),
+    meta: { requiresAuth: true, appShell: true },
   },
   {
     path: '/onboarding',
     name: 'onboarding',
-    component: OnboardingView,
+    component: () => import('../views/OnboardingView.vue'),
     meta: { guestOnly: true },
   },
   {
     path: '/login',
     name: 'login',
-    component: LoginView,
+    component: () => import('../views/LoginView.vue'),
+    meta: { guestOnly: true },
+  },
+  {
+    path: '/reset-password',
+    name: 'reset-password',
+    component: () => import('../views/ResetPasswordView.vue'),
     meta: { guestOnly: true },
   },
   {
     path: '/profile-completion',
     name: 'profile-completion',
-    component: ProfileCompletionView,
+    component: () => import('../views/ProfileCompletionView.vue'),
     meta: { requiresAuth: true },
+  },
+  {
+    path: '/account',
+    name: 'account',
+    component: () => import('../views/AccountView.vue'),
+    meta: { requiresAuth: true, appShell: true },
+  },
+  {
+    path: '/account/:section',
+    name: 'account-section',
+    component: () => import('../views/AccountDetailsView.vue'),
+    meta: { requiresAuth: true, appShell: true },
   },
   {
     path: '/biometric-prompt',
     name: 'biometric-prompt',
-    component: BiometricPromptView,
+    component: () => import('../views/BiometricPromptView.vue'),
     meta: { requiresAuth: true },
+  },
+  {
+    path: '/help',
+    name: 'help-center',
+    component: () => import('../views/HelpView.vue'),
+    meta: { requiresAuth: true, appShell: true },
+  },
+  {
+    path: '/legal/:page(terms|privacy)',
+    name: 'legal-page',
+    component: () => import('../views/LegalView.vue'),
+    meta: { requiresAuth: true, appShell: true },
   },
   {
     path: '/jobs/create',
@@ -50,6 +94,24 @@ const routes = [
     component: () => import('../views/JobDetailView.vue'),
     meta: { requiresAuth: true },
   },
+  {
+    path: '/rider',
+    name: 'rider-home',
+    component: () => import('../views/RiderHomeView.vue'),
+    meta: { requiresAuth: true, appShell: true, requiresRider: true },
+  },
+  {
+    path: '/rider/apply',
+    name: 'rider-apply',
+    component: () => import('../views/RiderApplyView.vue'),
+    meta: { requiresAuth: true, appShell: true },
+  },
+  {
+    path: '/rider/jobs/:id',
+    name: 'rider-job-detail',
+    component: () => import('../views/RiderJobDetailView.vue'),
+    meta: { requiresAuth: true, requiresRider: true },
+  },
 ];
 
 const router = createRouter({
@@ -57,10 +119,19 @@ const router = createRouter({
   routes,
 });
 
+const accountSections = new Set(['profile', 'email', 'phone', 'identity', 'devices', 'locations', 'security', 'refunds']);
 let isAppInitialized = false;
+
+function defaultHomeRoute(authStore) {
+  return { name: authStore.isRider ? 'rider-home' : 'home' };
+}
 
 router.beforeEach(async (to, from, next) => {
   const authStore = useAuthStore();
+
+  if (to.name === 'account-section' && !accountSections.has(to.params.section)) {
+    return next({ name: 'account' });
+  }
 
   // 1. Initial Launch Routing (runs once on cold start)
   if (!isAppInitialized) {
@@ -74,7 +145,16 @@ router.beforeEach(async (to, from, next) => {
       return next();
     }
 
-    // Rule 2 & 3: User has token
+    // Rule 2 & 3: Restore biometric Keystore token if not in sessionStorage
+    if (!authStore.isAuthenticated && Capacitor.isNativePlatform() && authStore.isBiometricEnabled) {
+      try {
+        await authStore.restoreBiometricSession();
+      } catch {
+        authStore.logout();
+        return next({ name: 'login' });
+      }
+    }
+
     if (authStore.isAuthenticated) {
       // If biometric is enabled, prompt fingerprint unlock
       if (authStore.isBiometricEnabled) {
@@ -100,7 +180,7 @@ router.beforeEach(async (to, from, next) => {
         }
 
         if (to.name === 'login' || to.name === 'onboarding') {
-          return next({ name: 'home' });
+          return next(defaultHomeRoute(authStore));
         }
       } catch {
         // Token invalid or revoked
@@ -109,7 +189,7 @@ router.beforeEach(async (to, from, next) => {
       }
     } else {
       // Rule 4: No token -> Login
-      if (to.name !== 'login' && to.name !== 'onboarding') {
+      if (!['login', 'onboarding', 'reset-password'].includes(to.name)) {
         return next({ name: 'login' });
       }
     }
@@ -121,7 +201,11 @@ router.beforeEach(async (to, from, next) => {
   }
 
   if (to.meta.guestOnly && authStore.isAuthenticated) {
-    return next({ name: 'home' });
+    return next(defaultHomeRoute(authStore));
+  }
+
+  if (to.meta.requiresRider && authStore.user && !authStore.isRider) {
+    return next({ name: 'rider-apply' });
   }
 
   next();

@@ -14,11 +14,11 @@ class QuoteRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'depot_id' => ['required', 'integer', 'exists:depots,id'],
+            'depot_id' => ['required', 'integer', 'exists:depots,id,is_active,1'],
             'speed_tier_id' => ['required', 'integer', 'exists:speed_tiers,id'],
             'size_tier_id' => ['required', 'integer', 'exists:size_tiers,id'],
-            'dropoff_lat' => ['nullable', 'numeric', 'between:-90,90'],
-            'dropoff_lng' => ['nullable', 'numeric', 'between:-180,180'],
+            'dropoff_lat' => ['required', 'numeric', 'between:-90,90'],
+            'dropoff_lng' => ['required', 'numeric', 'between:-180,180'],
         ];
     }
 }

@@ -1,7 +1,7 @@
 # Pikit: Project Context
 
-Last updated: 2026-11-15
-Status: **Planning.** No code written yet.
+Last updated: 2026-12-06
+Status: **Phase 1 implementation in progress.**
 
 ## One-liner
 Pikit is a mobile app where a person tells us which depot or motor park their goods are waiting at and where they should be delivered. A rider collects them and delivers them. The sender is charged by distance and speed. (Previously called "Fast Fast".)
@@ -36,23 +36,31 @@ Sources: reviews and press on Kwik, GIGGo, Sendbox, Chowdeck, Jumia Delivery.
 - A friend's Mac is available for iOS builds
 - Backend in **Laravel + MySQL**
 - Payments with **Paystack**
-- Login with **Google Sign-In**, built first. No SMS OTP in the MVP.
-- App flow: a few intro screens on first open, then Google login, then a profile step (phone), then an optional **fingerprint** opt-in (skippable). **No password anywhere in the app.**
+- Login with **Google Sign-In** or a verified email/password account. No SMS OTP in the MVP.
+- Government-ID KYC (NIN or BVN) must be manually approved before a customer can submit a delivery request. Phone verification is not a KYC prerequisite.
+- App flow: a few intro screens on first open, then Google or email/password login, then a profile step (phone), then an optional **fingerprint** opt-in (skippable).
 - App ID: **com.raven.pikit**
 - Price depends on distance and speed, with other charges where relevant
 
 ## Working assumptions (change if wrong)
 - Launch area: Keffi first
 - Admin assigns riders manually in the MVP (no auto-matching)
-- Phone number is collected after Google sign-in (profile step) but **not verified** in the MVP; the receiver's number is entered twice to catch typos
+- Phone number is collected after Google sign-in as a contact detail but is **not a substitute for government-ID verification**; it is not required to be phone-verified for KYC or delivery requests.
 - Riders sign in with Google too, then apply; admin approves and sets their role to rider
-- Fingerprint only unlocks a login token stored on the device; if it fails or the token expires, the user signs in with Google again
+- Fingerprint only unlocks a login token stored on the device; if it fails or the token expires, the user signs in again
 - Permissions (location, notifications, camera) are requested **at the moment they are needed**, not in a block after login
 - App ID `com.raven.pikit` is final: changing it later means redoing Google setup and reinstalling the app
 - All money stored as integer **kobo**
 - Delivery confirmed by a PIN the receiver gives the rider
 - Admin panel built with Laravel (Filament)
 - Hosting: an always-on host with HTTPS (e.g. Railway). The home server is not used for production payments.
+
+## Delivery workflow decisions (Dec 2026)
+- The customer confirms an exact drop-off pin. The backend calculates driving distance with Google Maps Routes for each pickup/drop-off pair; known pickup places have managed coordinates, while map pins support other locations.
+- The backend is the pricing authority. A short-lived signed quote binds the server-calculated route and itemized price to the request details; the customer must review a refreshed quote if it expires or the details change. No bargaining or client-supplied prices.
+- New item weight/size lookups are estimates only. The rider must verify the physical load; a changed fee requires customer approval before pickup.
+- Rollout is staged: Keffi depot deliveries first, registered merchant pickups next, and shopping errands only after item-budget, receipt, and refund reconciliation are implemented.
+- For merchant pickups, customers pay the merchant separately and pay Pikit only for delivery. For shopping errands, the customer submits a list, receives a detailed quote, prepays the approved item budget and Pikit fees, then receives receipts and a refund of unused funds.
 
 ## MVP scope
 **In:**

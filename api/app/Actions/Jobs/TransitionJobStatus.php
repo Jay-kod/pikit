@@ -27,8 +27,20 @@ class TransitionJobStatus
             ]);
         }
 
-        // 2. Picked up requires photo proof (waybill or goods pickup)
+        // 2. Picked up requires cleared load verification and photo proof (waybill or goods pickup)
         if ($toStatus === JobStatus::PICKED_UP) {
+            if ($job->load_approval_status === 'pending') {
+                throw ValidationException::withMessages([
+                    'load_verification' => ['Customer approval is required for the updated size/weight fee before marking as picked up.'],
+                ]);
+            }
+
+            if ($job->load_approval_status === 'rejected') {
+                throw ValidationException::withMessages([
+                    'load_verification' => ['The customer declined the revised load fee. Cancel or fail pickup instead.'],
+                ]);
+            }
+
             $hasPickupPhoto = $job->photos()
                 ->whereIn('type', [PhotoType::GOODS_PICKUP->value, PhotoType::WAYBILL->value])
                 ->exists();

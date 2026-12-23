@@ -2,6 +2,8 @@
 
 namespace App\Policies;
 
+use App\Enums\JobStatus;
+use App\Enums\RiderStatus;
 use App\Enums\UserRole;
 use App\Models\Job;
 use App\Models\User;
@@ -44,8 +46,7 @@ class JobPolicy
      */
     public function create(User $user): bool
     {
-        // Profile must be completed (phone number present) before requesting a job
-        return $user->profile_completed_at !== null;
+        return $user->profile_completed_at !== null && $user->hasApprovedKyc();
     }
 
     /**
@@ -80,7 +81,7 @@ class JobPolicy
             return true;
         }
 
-        return $user->role === UserRole::RIDER && $job->rider_id === $user->id;
+        return $this->isApprovedRider($user) && $job->rider_id === $user->id;
     }
 
     /**
@@ -92,7 +93,7 @@ class JobPolicy
             return true;
         }
 
-        return $user->role === UserRole::RIDER && $job->rider_id === $user->id;
+        return $this->isApprovedRider($user) && $job->rider_id === $user->id;
     }
 
     /**
@@ -104,6 +105,22 @@ class JobPolicy
             return true;
         }
 
-        return $user->role === UserRole::RIDER && $job->rider_id === $user->id;
+        return $this->isApprovedRider($user) && $job->rider_id === $user->id;
+    }
+
+    /**
+     * Determine whether the customer can approve or decline a revised load fee.
+     */
+    public function approveLoad(User $user, Job $job): bool
+    {
+        return $job->customer_id === $user->id
+            && $job->status === JobStatus::AT_DEPOT
+            && $job->load_approval_status === 'pending';
+    }
+
+    private function isApprovedRider(User $user): bool
+    {
+        return $user->role === UserRole::RIDER
+            && $user->riderProfile()->where('status', RiderStatus::APPROVED->value)->exists();
     }
 }

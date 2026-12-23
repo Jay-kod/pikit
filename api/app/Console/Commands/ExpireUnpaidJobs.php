@@ -6,6 +6,7 @@ use App\Actions\Jobs\TransitionJobStatus;
 use App\Enums\JobStatus;
 use App\Enums\UserRole;
 use App\Models\Job;
+use App\Models\Setting;
 use App\Models\User;
 use Illuminate\Console\Command;
 
@@ -16,7 +17,7 @@ class ExpireUnpaidJobs extends Command
      *
      * @var string
      */
-    protected $signature = 'jobs:expire-unpaid {--minutes=60 : The unpaid age threshold in minutes}';
+    protected $signature = 'jobs:expire-unpaid {--minutes= : The unpaid age threshold in minutes (defaults to admin setting)}';
 
     /**
      * The console command description.
@@ -30,7 +31,10 @@ class ExpireUnpaidJobs extends Command
      */
     public function handle(TransitionJobStatus $action): int
     {
-        $minutes = (int) $this->option('minutes');
+        $optionMinutes = $this->option('minutes');
+        $minutes = $optionMinutes !== null
+            ? max(1, (int) $optionMinutes)
+            : max(1, (int) Setting::get('unpaid_job_expiry_minutes', 60));
         $threshold = now()->subMinutes($minutes);
 
         $jobs = Job::where('status', JobStatus::AWAITING_PAYMENT)

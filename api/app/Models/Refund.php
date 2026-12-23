@@ -41,4 +41,9 @@ class Refund extends Model
     {
         return $this->belongsTo(User::class, 'created_by');
     }
+
+    public function detailsRequest(): \Illuminate\Database\Eloquent\Relations\HasOne
+    {
+        return $this->hasOne(RefundDetailsRequest::class);
+    }
 }

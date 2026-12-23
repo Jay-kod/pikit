@@ -13,7 +13,7 @@ Customers request goods collection from depots/motor parks to drop-off destinati
 ## Backend Rules (`api/`)
 - **Structure**: Thin controllers. Form Requests for validation, Policies for authorization, API Resources for responses, logic in Actions/Services, enums for statuses.
 - **Money**: Handled strictly as integer kobo (unsigned bigint). Never trust client-supplied prices.
-- **State Machine**: Job status changes only through dedicated Action classes (`CreateJob`, `AssignRider`, `MarkAtDepot`, `MarkPickedUp`, `MarkInTransit`, `MarkArrived`, `VerifyDeliveryPin`, `CancelJob`, `FailPickup`, `FailDelivery`, `CompleteJob`). Every transition records `job_status_history` and fires `JobStatusChanged`.
+- **State Machine**: Job status changes only through dedicated Action classes (`CreateJob`, `AssignRider`, `ReassignRider`, `TransitionJobStatus`, `VerifyDeliveryPin`, `CancelJob`, `OpenDispute`, `ResolveDispute`, `ProcessRefund`). Every transition records `job_status_history` and fires `JobStatusChanged`.
 - **Security**: No secrets in code. Rate-limit sensitive routes (`/auth/google`, PIN verify, quote, uploads). Explicit `$fillable` (never fill role or status from request). Use private storage disk with short-lived signed URLs for photos.
 - **Testing**: Feature tests required for every endpoint.
 

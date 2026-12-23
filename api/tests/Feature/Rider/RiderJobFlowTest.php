@@ -15,11 +15,13 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\URL;
+use Tests\Support\CreatesPngFiles;
 use Tests\TestCase;
 
 class RiderJobFlowTest extends TestCase
 {
     use RefreshDatabase;
+    use CreatesPngFiles;
 
     private User $riderUser;
     private Rider $rider;
@@ -143,7 +145,7 @@ class RiderJobFlowTest extends TestCase
             'status' => JobStatus::AT_DEPOT,
         ]);
 
-        $file = UploadedFile::fake()->image('package_pickup.jpg', 600, 600);
+        $file = UploadedFile::fake()->createWithContent('package_pickup.png', $this->pngImage(600, 600));
 
         // Upload photo
         $uploadResponse = $this->actingAs($this->riderUser, 'sanctum')
@@ -335,5 +337,78 @@ class RiderJobFlowTest extends TestCase
         // Invalid signature fails
         $tamperedUrl = $signedUrl . '&tampered=1';
         $this->get($tamperedUrl)->assertForbidden();
+    }
+
+    public function test_suspended_rider_cannot_mutate_assigned_job(): void
+    {
+        $this->rider->forceFill(['status' => \App\Enums\RiderStatus::SUSPENDED])->save();
+
+        $job = Job::factory()->create([
+            'customer_id' => $this->customer->id,
+            'rider_id' => $this->riderUser->id,
+            'status' => JobStatus::ARRIVED,
+            'delivery_pin' => '4321',
+        ]);
+
+        $this->actingAs($this->riderUser, 'sanctum')
+            ->postJson("/api/v1/rider/jobs/{$job->id}/status", [
+                'status' => JobStatus::AT_DEPOT->value,
+            ])
+            ->assertForbidden();
+
+        $this->actingAs($this->riderUser, 'sanctum')
+            ->postJson("/api/v1/rider/jobs/{$job->id}/photos", [
+                'type' => PhotoType::DELIVERY_PROOF->value,
+                'photo' => UploadedFile::fake()->createWithContent('proof.png', $this->pngImage(300, 300)),
+            ])
+            ->assertForbidden();
+
+        $this->actingAs($this->riderUser, 'sanctum')
+            ->postJson("/api/v1/rider/jobs/{$job->id}/verify-pin", [
+                'pin' => '4321',
+            ])
+            ->assertForbidden();
+    }
+
+    public function test_rider_profile_returns_earnings_and_job_stats(): void
+    {
+        Job::factory()->create([
+            'customer_id' => $this->customer->id,
+            'rider_id' => $this->riderUser->id,
+            'status' => JobStatus::IN_TRANSIT,
+            'rider_earning_kobo' => 150000,
+        ]);
+
+        $completedJob = Job::factory()->create([
+            'customer_id' => $this->customer->id,
+            'rider_id' => $this->riderUser->id,
+            'status' => JobStatus::COMPLETED,
+            'rider_earning_kobo' => 200000,
+        ]);
+
+        Job::factory()->create([
+            'customer_id' => $this->customer->id,
+            'rider_id' => $this->riderUser->id,
+            'status' => JobStatus::DELIVERED,
+            'rider_earning_kobo' => 120000,
+        ]);
+
+        \App\Models\RiderPayout::create([
+            'rider_id' => $this->riderUser->id,
+            'job_id' => $completedJob->id,
+            'amount_kobo' => 200000,
+            'status' => 'paid',
+            'paid_at' => now(),
+        ]);
+
+        $this->actingAs($this->riderUser, 'sanctum')
+            ->getJson('/api/v1/rider/profile')
+            ->assertOk()
+            ->assertJsonPath('applied', true)
+            ->assertJsonPath('stats.active_jobs_count', 1)
+            ->assertJsonPath('stats.completed_jobs_count', 2)
+            ->assertJsonPath('stats.total_earned_kobo', 320000)
+            ->assertJsonPath('stats.paid_out_kobo', 200000)
+            ->assertJsonPath('stats.pending_payout_kobo', 120000);
     }
 }

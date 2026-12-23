@@ -3,66 +3,48 @@
 namespace App\Services;
 
 use App\Enums\JobStatus;
+use App\Enums\UserRole;
+use App\Enums\UserStatus;
+use App\Jobs\SendCustomerPushNotification;
 use App\Models\Job;
 use App\Models\User;
+use App\Notifications\CustomerAppNotification;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
 
 class NotificationService
 {
+    public function __construct(
+        private readonly AppContentService $appContent,
+        private readonly FirebaseConfiguration $firebaseConfiguration,
+    ) {}
+
     /**
      * Build customer notification title and body for a status transition.
      *
      * @return array{title: string, body: string}|null
      */
-    public function buildStatusMessage(Job $job, JobStatus $toStatus): ?array
+    public function buildStatusMessage(Job $job, JobStatus $toStatus, bool $includeDeliveryPin = true): ?array
     {
-        return match ($toStatus) {
-            JobStatus::PAID => [
-                'title' => 'Payment Confirmed',
-                'body' => "Payment received for delivery #{$job->reference}. Assigning your rider now.",
-            ],
-            JobStatus::RIDER_ASSIGNED => [
-                'title' => 'Rider Assigned',
-                'body' => ($job->rider?->name ? "Rider {$job->rider->name}" : 'A rider') . " is assigned to collect your waybill.",
-            ],
-            JobStatus::AT_DEPOT => [
-                'title' => 'Rider at Depot',
-                'body' => "Your rider arrived at " . ($job->depot?->name ?? 'the depot') . " to collect your items.",
-            ],
-            JobStatus::PICKED_UP => [
-                'title' => 'Package Picked Up',
-                'body' => "Package collected and verified from depot. On the way to you!",
-            ],
-            JobStatus::IN_TRANSIT => [
-                'title' => 'Package In Transit',
-                'body' => "Rider is heading to your drop-off address at {$job->dropoff_address}.",
-            ],
-            JobStatus::ARRIVED => [
-                'title' => 'Rider Has Arrived!',
-                'body' => "Your rider is outside! Provide delivery PIN {$job->delivery_pin} to receive your package.",
-            ],
-            JobStatus::DELIVERED => [
-                'title' => 'Package Delivered',
-                'body' => "Delivery complete! Thank you for choosing Pikit.",
-            ],
-            JobStatus::FAILED_PICKUP => [
-                'title' => 'Pickup Issue at Depot',
-                'body' => "Rider could not pick up waybill #{$job->waybill_number}. Our team is following up.",
-            ],
-            JobStatus::FAILED_DELIVERY => [
-                'title' => 'Delivery Failed',
-                'body' => "Could not complete delivery for #{$job->reference}. Support has been notified.",
-            ],
-            JobStatus::CANCELLED => [
-                'title' => 'Delivery Cancelled',
-                'body' => "Delivery request #{$job->reference} has been cancelled.",
-            ],
-            JobStatus::REFUNDED => [
-                'title' => 'Refund Processed',
-                'body' => "A refund has been processed for delivery #{$job->reference}.",
-            ],
-            default => null,
-        };
+        $template = $this->appContent->notificationTemplate($toStatus->value);
+
+        if ($template === null) {
+            return null;
+        }
+
+        $values = [
+            '{reference}' => $job->reference,
+            '{rider_name}' => $job->rider?->name ? "Rider {$job->rider->name}" : 'A rider',
+            '{depot_name}' => $job->depot?->name ?? 'the depot',
+            '{dropoff_address}' => $job->dropoff_address,
+            '{delivery_pin}' => $includeDeliveryPin ? $job->delivery_pin : 'available in your Pikit app',
+            '{waybill_number}' => $job->waybill_number ?? '',
+        ];
+
+        return [
+            'title' => strtr($template['title'], $values),
+            'body' => strtr($template['body'], $values),
+        ];
     }
 
     /**
@@ -70,22 +52,66 @@ class NotificationService
      */
     public function sendPushNotification(User $user, string $title, string $body, array $data = []): int
     {
-        $tokens = $user->deviceTokens()->pluck('token')->toArray();
+        $deviceTokenIds = $user->deviceTokens()->pluck('id');
 
-        if (empty($tokens)) {
-            Log::info("No registered push tokens for user #{$user->id}");
+        if ($deviceTokenIds->isEmpty()) {
             return 0;
         }
 
-        // Log push dispatch (in production, feeds into FCM HTTP v1 API)
-        Log::info("Push sent to user #{$user->id}", [
-            'tokens_count' => count($tokens),
-            'title' => $title,
-            'body' => $body,
-            'data' => $data,
-        ]);
+        if ($this->firebaseConfiguration->credentialsPath() === null) {
+            Log::warning('Push notification delivery skipped because Firebase credentials are not configured.', [
+                'user_id' => $user->id,
+                'device_count' => $deviceTokenIds->count(),
+            ]);
 
-        return count($tokens);
+            return 0;
+        }
+
+        foreach ($deviceTokenIds as $deviceTokenId) {
+            SendCustomerPushNotification::dispatch(
+                (int) $deviceTokenId,
+                $title,
+                $body,
+                $data,
+            );
+        }
+
+        return $deviceTokenIds->count();
+    }
+
+    public function sendInAppNotification(User $user, string $title, string $body, array $data = []): string
+    {
+        $notification = new CustomerAppNotification($title, $body, $data);
+        $notification->id = (string) Str::uuid();
+        $user->notify($notification);
+
+        return $notification->id;
+    }
+
+    public function sendCustomerNotification(User $user, string $title, string $body, array $data = []): void
+    {
+        $notificationId = $this->sendInAppNotification($user, $title, $body, $data);
+        $this->sendPushNotification(
+            $user,
+            $title,
+            $body,
+            array_merge($data, ['notification_id' => $notificationId]),
+        );
+    }
+
+    public function sendOperationsNotification(string $title, string $body, array $data = []): int
+    {
+        $admins = User::query()
+            ->where('role', UserRole::ADMIN->value)
+            ->where('status', UserStatus::ACTIVE->value)
+            ->orderBy('id')
+            ->get();
+
+        foreach ($admins as $admin) {
+            $this->sendInAppNotification($admin, $title, $body, $data);
+        }
+
+        return $admins->count();
     }
 
     /**
@@ -97,9 +123,9 @@ class NotificationService
 
         // Normalize Nigerian local 080... to 23480...
         if (str_starts_with($clean, '0') && strlen($clean) === 11) {
-            $clean = '234' . substr($clean, 1);
+            $clean = '234'.substr($clean, 1);
         }
 
-        return 'https://wa.me/' . $clean . '?text=' . urlencode($message);
+        return 'https://wa.me/'.$clean.'?text='.urlencode($message);
     }
 }

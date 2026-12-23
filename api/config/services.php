@@ -41,10 +41,26 @@ return [
         'client_id_ios' => env('GOOGLE_CLIENT_ID_IOS'),
     ],
 
+    'google_maps' => [
+        'routes_api_key' => env('GOOGLE_MAPS_ROUTES_API_KEY'),
+        'routes_url' => 'https://routes.googleapis.com/directions/v2:computeRoutes',
+    ],
+
     'paystack' => [
         'public_key' => env('PAYSTACK_PUBLIC_KEY'),
         'secret_key' => env('PAYSTACK_SECRET_KEY'),
         'payment_url' => env('PAYSTACK_PAYMENT_URL', 'https://api.paystack.co'),
+    ],
+
+    'firebase' => [
+        'credentials' => env('FIREBASE_CREDENTIALS'),
+    ],
+
+    'webauthn' => [
+        'admin_origins' => array_values(array_filter(array_map(
+            'trim',
+            explode(',', env('WEBAUTHN_ADMIN_ORIGINS', env('APP_URL', 'http://localhost'))),
+        ))),
     ],
 
 ];

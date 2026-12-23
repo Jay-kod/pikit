@@ -5,6 +5,7 @@ namespace App\Actions\Jobs;
 use App\Enums\JobStatus;
 use App\Models\Job;
 use App\Models\User;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 class VerifyDeliveryPin
@@ -20,42 +21,62 @@ class VerifyDeliveryPin
      */
     public function execute(Job $job, string $enteredPin, User $actor): Job
     {
-        // 1. Job must be in ARRIVED status
-        if ($job->status !== JobStatus::ARRIVED) {
-            throw ValidationException::withMessages([
-                'status' => ["Delivery PIN can only be verified when job is 'arrived', currently '{$job->status->value}'."],
-            ]);
-        }
+        $result = DB::transaction(function () use ($job, $enteredPin, $actor): array {
+            $lockedJob = Job::query()->lockForUpdate()->findOrFail($job->id);
 
-        // 2. Check for max failed attempts lockout (capped at 3)
-        if ($job->pin_attempts >= 3) {
-            throw ValidationException::withMessages([
-                'pin' => ['Delivery PIN verification is locked due to too many failed attempts. Please contact support.'],
-            ]);
-        }
-
-        // 3. Compare PIN
-        if ($job->delivery_pin !== $enteredPin) {
-            $job->increment('pin_attempts');
-            $remaining = 3 - $job->pin_attempts;
-
-            if ($remaining <= 0) {
-                throw ValidationException::withMessages([
-                    'pin' => ['Incorrect delivery PIN. Job delivery PIN verification is now locked.'],
-                ]);
+            // 1. Job must be in ARRIVED status
+            if ($lockedJob->status !== JobStatus::ARRIVED) {
+                return [
+                    'error_field' => 'status',
+                    'error_message' => "Delivery PIN can only be verified when job is 'arrived', currently '{$lockedJob->status->value}'.",
+                ];
             }
 
+            // 2. Check for max failed attempts lockout (capped at 3)
+            if ($lockedJob->pin_attempts >= 3) {
+                return [
+                    'error_field' => 'pin',
+                    'error_message' => 'Delivery PIN verification is locked due to too many failed attempts. Please contact support.',
+                ];
+            }
+
+            // 3. Constant-time PIN comparison
+            if (! hash_equals((string) $lockedJob->delivery_pin, $enteredPin)) {
+                $lockedJob->pin_attempts = $lockedJob->pin_attempts + 1;
+                $lockedJob->save();
+
+                $remaining = 3 - $lockedJob->pin_attempts;
+
+                if ($remaining <= 0) {
+                    return [
+                        'error_field' => 'pin',
+                        'error_message' => 'Incorrect delivery PIN. Job delivery PIN verification is now locked.',
+                    ];
+                }
+
+                return [
+                    'error_field' => 'pin',
+                    'error_message' => "Incorrect delivery PIN. {$remaining} attempt(s) remaining.",
+                ];
+            }
+
+            // 4. Success: transition to DELIVERED
+            return [
+                'job' => $this->transitionJobStatus->execute(
+                    job: $lockedJob,
+                    toStatus: JobStatus::DELIVERED,
+                    actor: $actor,
+                    note: 'Delivery PIN verified by receiver'
+                ),
+            ];
+        });
+
+        if (isset($result['error_field'])) {
             throw ValidationException::withMessages([
-                'pin' => ["Incorrect delivery PIN. {$remaining} attempt(s) remaining."],
+                $result['error_field'] => [$result['error_message']],
             ]);
         }
 
-        // 4. Success: transition to DELIVERED
-        return $this->transitionJobStatus->execute(
-            job: $job,
-            toStatus: JobStatus::DELIVERED,
-            actor: $actor,
-            note: 'Delivery PIN verified by receiver'
-        );
+        return $result['job'];
     }
 }

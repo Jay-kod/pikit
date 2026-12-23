@@ -45,6 +45,7 @@ enum JobStatus: string
             self::AT_DEPOT->value => [
                 self::PICKED_UP,
                 self::FAILED_PICKUP,
+                self::CANCELLED,
                 self::DISPUTED,
             ],
             self::FAILED_PICKUP->value => [

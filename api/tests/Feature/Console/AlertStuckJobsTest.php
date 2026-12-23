@@ -15,6 +15,7 @@ class AlertStuckJobsTest extends TestCase
 
     public function test_alert_stuck_jobs_identifies_delayed_jobs(): void
     {
+        $admin = User::factory()->create(['role' => UserRole::ADMIN]);
         $customer = User::factory()->create(['role' => UserRole::CUSTOMER]);
         $rider = User::factory()->create(['role' => UserRole::RIDER]);
 
@@ -37,6 +38,8 @@ class AlertStuckJobsTest extends TestCase
         $this->artisan('jobs:alert-stuck')
             ->expectsOutputToContain('Total stuck jobs flagged: 1')
             ->assertSuccessful();
+
+        $this->assertSame(1, $admin->notifications()->count());
     }
 
     public function test_alert_stuck_reports_all_normal_when_no_delays(): void

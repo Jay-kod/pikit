@@ -2,9 +2,10 @@
 
 namespace App\Providers;
 
-use App\Events\JobStatusChanged;
-use App\Listeners\SendJobStatusNotification;
-use Illuminate\Support\Facades\Event;
+use App\Models\User;
+use App\Services\FirebasePushNotificationGateway;
+use App\Services\PushNotificationGateway;
+use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Support\ServiceProvider;
 
 class AppServiceProvider extends ServiceProvider
@@ -14,14 +15,16 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        //
+        $this->app->bind(PushNotificationGateway::class, FirebasePushNotificationGateway::class);
     }
 
-    /**
-     * Bootstrap any application services.
-     */
     public function boot(): void
     {
-        Event::listen(JobStatusChanged::class, SendJobStatusNotification::class);
+        ResetPassword::createUrlUsing(function (User $user, string $token): string {
+            return rtrim(config('app.frontend_url'), '/').'/reset-password?'.http_build_query([
+                'token' => $token,
+                'email' => $user->getEmailForPasswordReset(),
+            ]);
+        });
     }
 }

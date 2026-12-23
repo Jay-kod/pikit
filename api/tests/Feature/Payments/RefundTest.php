@@ -12,6 +12,7 @@ use App\Models\Payment;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Validation\ValidationException;
 use Tests\TestCase;
 
@@ -143,6 +144,89 @@ class RefundTest extends TestCase
             job: $job,
             admin: $this->admin,
             reason: 'Never paid'
+        );
+    }
+
+    public function test_admin_can_issue_refund_via_paystack_api(): void
+    {
+        Http::fake([
+            'https://api.paystack.co/refund' => Http::response([
+                'status' => true,
+                'message' => 'Refund has been queued for processing',
+                'data' => [
+                    'id' => 99123,
+                    'status' => 'pending',
+                ],
+            ], 200),
+        ]);
+
+        $job = Job::factory()->create([
+            'customer_id' => $this->customer->id,
+            'status' => JobStatus::PAID,
+            'total_kobo' => 250000,
+        ]);
+
+        $payment = Payment::create([
+            'job_id' => $job->id,
+            'user_id' => $this->customer->id,
+            'provider' => 'paystack',
+            'reference' => 'PKP-PAYSTACK-REF-1',
+            'amount_kobo' => 250000,
+            'currency' => 'NGN',
+            'paid_at' => now(),
+        ]);
+        $payment->status = PaymentStatus::SUCCESS;
+        $payment->save();
+
+        $refund = $this->action->execute(
+            job: $job,
+            admin: $this->admin,
+            reason: 'Issued via Paystack',
+            viaPaystack: true,
+        );
+
+        $this->assertSame('paystack_refund_99123', $refund->provider_reference);
+        $this->assertSame(JobStatus::REFUNDED, $job->fresh()->status);
+        $this->assertSame(PaymentStatus::REFUNDED, $payment->fresh()->status);
+    }
+
+    public function test_cannot_refund_more_than_remaining_refundable_amount(): void
+    {
+        $job = Job::factory()->create([
+            'customer_id' => $this->customer->id,
+            'status' => JobStatus::PAID,
+            'total_kobo' => 200000,
+        ]);
+
+        $payment = Payment::create([
+            'job_id' => $job->id,
+            'user_id' => $this->customer->id,
+            'provider' => 'paystack',
+            'reference' => 'PKP-OVER-REF-1',
+            'amount_kobo' => 200000,
+            'currency' => 'NGN',
+            'paid_at' => now(),
+        ]);
+        $payment->status = PaymentStatus::SUCCESS;
+        $payment->save();
+
+        \App\Models\Refund::create([
+            'job_id' => $job->id,
+            'payment_id' => $payment->id,
+            'amount_kobo' => 150000,
+            'reason' => 'Prior partial refund',
+            'status' => 'processed',
+            'provider_reference' => $payment->reference,
+            'created_by' => $this->admin->id,
+        ]);
+
+        $this->expectException(ValidationException::class);
+
+        $this->action->execute(
+            job: $job,
+            admin: $this->admin,
+            reason: 'Exceeds remaining balance',
+            amountKobo: 100000,
         );
     }
 }

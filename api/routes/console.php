@@ -9,4 +9,5 @@ Artisan::command('inspire', function () {
 })->purpose('Display an inspiring quote');
 
 Schedule::command('jobs:expire-unpaid')->everyFifteenMinutes();
+Schedule::command('jobs:complete-delivered')->hourly();
 Schedule::command('jobs:alert-stuck')->hourly();

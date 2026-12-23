@@ -4,6 +4,7 @@ namespace App\Console\Commands;
 
 use App\Enums\JobStatus;
 use App\Models\Job;
+use App\Services\NotificationService;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Log;
 
@@ -26,7 +27,7 @@ class AlertStuckJobs extends Command
     /**
      * Execute the console command.
      */
-    public function handle(): int
+    public function handle(NotificationService $notifications): int
     {
         $depotThreshold = now()->subHours((int) $this->option('depot-hours'));
         $transitThreshold = now()->subHours((int) $this->option('transit-hours'));
@@ -52,12 +53,20 @@ class AlertStuckJobs extends Command
             $msg = "ALERT: Job #{$job->reference} has been at depot ({$job->depot?->name}) for more than {$this->option('depot-hours')} hours. Rider ID: {$job->rider_id}";
             $this->warn($msg);
             Log::warning($msg, ['job_id' => $job->id, 'rider_id' => $job->rider_id]);
+            $notifications->sendOperationsNotification('Stuck delivery alert', $msg, [
+                'job_id' => (string) $job->id,
+                'status' => JobStatus::AT_DEPOT->value,
+            ]);
         }
 
         foreach ($stuckInTransit as $job) {
             $msg = "ALERT: Job #{$job->reference} has been in transit for more than {$this->option('transit-hours')} hours. Rider ID: {$job->rider_id}, Receiver: {$job->receiver_phone}";
             $this->warn($msg);
             Log::warning($msg, ['job_id' => $job->id, 'rider_id' => $job->rider_id]);
+            $notifications->sendOperationsNotification('Stuck delivery alert', $msg, [
+                'job_id' => (string) $job->id,
+                'status' => JobStatus::IN_TRANSIT->value,
+            ]);
         }
 
         $this->warn("Total stuck jobs flagged: {$totalStuck}");

@@ -2,19 +2,16 @@
 
 namespace App\Actions\Payments;
 
-use App\Actions\Jobs\TransitionJobStatus;
-use App\Enums\JobStatus;
-use App\Enums\PaymentStatus;
-use App\Models\Payment;
 use App\Models\WebhookEvent;
 use App\Services\PaystackService;
-use Illuminate\Support\Facades\DB;
+use Illuminate\Database\QueryException;
+use Illuminate\Database\UniqueConstraintViolationException;
 
 class ProcessPaystackWebhook
 {
     public function __construct(
         protected PaystackService $paystack,
-        protected TransitionJobStatus $transitionJobStatus
+        protected ProcessPaystackCharge $processPaystackCharge
     ) {}
 
     /**
@@ -33,75 +30,45 @@ class ProcessPaystackWebhook
         $data = $payload['data'] ?? [];
         $reference = $data['reference'] ?? null;
 
-        // 2. Idempotency check via WebhookEvent
-        $eventKey = 'paystack_' . $event . '_' . ($data['id'] ?? $reference ?? md5($rawPayload));
+        // 2. Idempotency check via WebhookEvent (persist durably with processed_at = null first)
+        $eventKey = 'paystack_'.$event.'_'.($data['id'] ?? $reference ?? md5($rawPayload));
 
-        if (WebhookEvent::where('event_key', $eventKey)->exists()) {
+        try {
+            $webhookEvent = WebhookEvent::create([
+                'provider' => 'paystack',
+                'event_key' => $eventKey,
+                'payload' => $payload,
+                'processed_at' => null,
+            ]);
+        } catch (UniqueConstraintViolationException) {
             return [
                 'status' => 'duplicate',
                 'message' => 'Event already processed',
             ];
-        }
-
-        return DB::transaction(function () use ($eventKey, $payload, $event, $data, $reference) {
-            WebhookEvent::create([
-                'provider' => 'paystack',
-                'event_key' => $eventKey,
-                'payload' => $payload,
-                'processed_at' => now(),
-            ]);
-
-            // 3. Process successful charge
-            if ($event === 'charge.success' && $reference) {
-                $payment = Payment::where('reference', $reference)->first();
-
-                if (! $payment) {
-                    return [
-                        'status' => 'ignored',
-                        'message' => "Payment reference '{$reference}' not found.",
-                    ];
-                }
-
-                $paidAmount = (int) ($data['amount'] ?? 0);
-
-                // Amount verification
-                if ($paidAmount < $payment->amount_kobo) {
-                    $payment->status = PaymentStatus::FAILED;
-                    $payment->save();
-
-                    return [
-                        'status' => 'underpaid',
-                        'message' => 'Paid amount is less than expected.',
-                    ];
-                }
-
-                // Update payment record
-                $payment->status = PaymentStatus::SUCCESS;
-                $payment->paid_at = now();
-                $payment->channel = $data['channel'] ?? 'card';
-                $payment->save();
-
-                // Advance job status from awaiting_payment to paid
-                $job = $payment->job;
-                if ($job && $job->status === JobStatus::AWAITING_PAYMENT) {
-                    $this->transitionJobStatus->execute(
-                        job: $job,
-                        toStatus: JobStatus::PAID,
-                        actor: $payment->user,
-                        note: "Payment confirmed via Paystack ({$reference})"
-                    );
-                }
-
+        } catch (QueryException $exception) {
+            $sqlState = $exception->errorInfo[0] ?? null;
+            if (in_array($sqlState, ['23000', '23505'], true)) {
                 return [
-                    'status' => 'success',
-                    'message' => 'Payment processed and job updated to paid.',
+                    'status' => 'duplicate',
+                    'message' => 'Event already processed',
                 ];
             }
 
-            return [
+            throw $exception;
+        }
+
+        // 3. Process successful charge (failures leave processed_at = null for admin visibility)
+        if ($event === 'charge.success' && $reference) {
+            $result = $this->processPaystackCharge->execute($data);
+        } else {
+            $result = [
                 'status' => 'ignored',
                 'message' => "Event '{$event}' acknowledged.",
             ];
-        });
+        }
+
+        $webhookEvent->forceFill(['processed_at' => now()])->save();
+
+        return $result;
     }
 }

@@ -33,6 +33,8 @@ class Job extends Model
         'dropoff_landmark',
         'dropoff_lat',
         'dropoff_lng',
+        'dropoff_pin_confirmed_at',
+        'pickup_ready_confirmed_at',
         'receiver_name',
         'receiver_phone',
         'distance_km',
@@ -48,6 +50,10 @@ class Job extends Model
         'failure_reason',
     ];
 
+    protected $hidden = [
+        'delivery_pin',
+    ];
+
     protected function casts(): array
     {
         return [
@@ -55,8 +61,14 @@ class Job extends Model
             'distance_km' => 'decimal:2',
             'dropoff_lat' => 'decimal:7',
             'dropoff_lng' => 'decimal:7',
+            'dropoff_pin_confirmed_at' => 'datetime',
+            'pickup_ready_confirmed_at' => 'datetime',
             'subtotal_kobo' => 'integer',
             'total_kobo' => 'integer',
+            'verified_weight_kg' => 'decimal:2',
+            'load_adjustment_kobo' => 'integer',
+            'load_verified_at' => 'datetime',
+            'load_approval_decided_at' => 'datetime',
             'commission_kobo' => 'integer',
             'rider_earning_kobo' => 'integer',
             'delivery_pin' => 'encrypted',
@@ -86,6 +98,16 @@ class Job extends Model
         return $this->belongsTo(SizeTier::class);
     }
 
+    public function verifiedSizeTier(): BelongsTo
+    {
+        return $this->belongsTo(SizeTier::class, 'verified_size_tier_id');
+    }
+
+    public function loadVerifier(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'load_verified_by');
+    }
+
     public function speedTier(): BelongsTo
     {
         return $this->belongsTo(SpeedTier::class);
@@ -101,6 +123,11 @@ class Job extends Model
         return $this->hasMany(JobStatusHistory::class);
     }
 
+    public function notes(): HasMany
+    {
+        return $this->hasMany(JobNote::class);
+    }
+
     public function photos(): HasMany
     {
         return $this->hasMany(JobPhoto::class);
@@ -109,6 +136,11 @@ class Job extends Model
     public function payments(): HasMany
     {
         return $this->hasMany(Payment::class);
+    }
+
+    public function refunds(): HasMany
+    {
+        return $this->hasMany(Refund::class);
     }
 
     public function disputes(): HasMany

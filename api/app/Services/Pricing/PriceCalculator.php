@@ -8,33 +8,13 @@ use App\Models\DistanceBand;
 use App\Models\Setting;
 use App\Models\SizeTier;
 use App\Models\SpeedTier;
+use Illuminate\Validation\ValidationException;
 
 class PriceCalculator
 {
-    /**
-     * Calculate straight-line distance in kilometers using the Haversine formula.
-     */
-    public function calculateDistanceKm(?float $lat1, ?float $lon1, ?float $lat2, ?float $lon2): float
-    {
-        if ($lat1 === null || $lon1 === null || $lat2 === null || $lon2 === null) {
-            return 1.00; // Default minimum 1.0 km if coordinates are omitted
-        }
-
-        $earthRadiusKm = 6371.0;
-
-        $dLat = deg2rad($lat2 - $lat1);
-        $dLon = deg2rad($lon2 - $lon1);
-
-        $a = sin($dLat / 2) * sin($dLat / 2) +
-             cos(deg2rad($lat1)) * cos(deg2rad($lat2)) *
-             sin($dLon / 2) * sin($dLon / 2);
-
-        $c = 2 * atan2(sqrt($a), sqrt(1 - $a));
-
-        $distance = $earthRadiusKm * $c;
-
-        return round(max(0.1, $distance), 2);
-    }
+    public function __construct(
+        private readonly GoogleMapsRoutesProvider $routesProvider,
+    ) {}
 
     /**
      * Calculate price quote for a delivery job.
@@ -53,14 +33,20 @@ class PriceCalculator
         Depot $depot,
         SpeedTier $speedTier,
         SizeTier $sizeTier,
-        ?float $dropoffLat = null,
-        ?float $dropoffLng = null
+        float $dropoffLat,
+        float $dropoffLng
     ): array {
-        $distanceKm = $this->calculateDistanceKm(
-            lat1: $depot->lat ? (float) $depot->lat : null,
-            lon1: $depot->lng ? (float) $depot->lng : null,
-            lat2: $dropoffLat,
-            lon2: $dropoffLng
+        if ($depot->lat === null || $depot->lng === null) {
+            throw ValidationException::withMessages([
+                'depot_id' => ['This pickup location does not have verified map coordinates.'],
+            ]);
+        }
+
+        $distanceKm = $this->routesProvider->calculateDistanceKm(
+            originLat: (float) $depot->lat,
+            originLng: (float) $depot->lng,
+            destinationLat: $dropoffLat,
+            destinationLng: $dropoffLng,
         );
 
         $lines = [];
@@ -80,11 +66,12 @@ class PriceCalculator
             ->first();
 
         if (! $distanceBand) {
-            // Fallback to highest band if beyond max range
-            $distanceBand = DistanceBand::query()->orderByDesc('max_km')->first();
+            throw ValidationException::withMessages([
+                'distance_km' => ['No delivery price is configured for this route distance. Please contact support.'],
+            ]);
         }
 
-        $distanceFeeKobo = $distanceBand ? (int) $distanceBand->fee_kobo : 50000;
+        $distanceFeeKobo = (int) $distanceBand->fee_kobo;
         $lines[] = [
             'type' => PriceLineType::DISTANCE->value,
             'label' => 'Distance Fee (' . number_format($distanceKm, 2) . ' km)',

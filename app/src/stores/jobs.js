@@ -8,6 +8,7 @@ export const useJobsStore = defineStore('jobs', {
     sizeTiers: [],
     activeJobs: [],
     pastJobs: [],
+    jobDrafts: [],
     currentJob: null,
     currentQuote: null,
     isCalculatingQuote: false,
@@ -100,6 +101,37 @@ export const useJobsStore = defineStore('jobs', {
       }
     },
 
+    async fetchJobDrafts() {
+      const res = await jobsService.getJobDrafts();
+      this.jobDrafts = res.data || [];
+      return this.jobDrafts;
+    },
+
+    async createJobDraft(data = {}, creationKey = null) {
+      const res = await jobsService.createJobDraft(data, creationKey);
+      const draft = res.draft;
+      const existingIndex = this.jobDrafts.findIndex((item) => item.id === draft.id);
+      if (existingIndex >= 0) {
+        this.jobDrafts[existingIndex] = draft;
+      } else {
+        this.jobDrafts.unshift(draft);
+      }
+      return draft;
+    },
+
+    async updateJobDraft(id, data) {
+      const res = await jobsService.updateJobDraft(id, data);
+      const draft = res.data?.id ? res.data : res;
+      const index = this.jobDrafts.findIndex((item) => item.id === draft.id);
+      if (index >= 0) this.jobDrafts[index] = draft;
+      return draft;
+    },
+
+    async deleteJobDraft(id) {
+      await jobsService.deleteJobDraft(id);
+      this.jobDrafts = this.jobDrafts.filter((draft) => draft.id !== id);
+    },
+
     async fetchJob(id) {
       this.isLoading = true;
       this.error = null;
@@ -150,6 +182,28 @@ export const useJobsStore = defineStore('jobs', {
         return res;
       } catch (err) {
         this.error = err.message || 'Failed to cancel job.';
+        throw err;
+      } finally {
+        this.isLoading = false;
+      }
+    },
+
+    async decideLoadApproval(id, decision, reason = null) {
+      this.isLoading = true;
+      this.error = null;
+
+      try {
+        const res = await jobsService.decideLoadApproval(id, decision, reason);
+        if (res.job) {
+          this.currentJob = res.job;
+          if (decision === 'reject') {
+            this.activeJobs = this.activeJobs.filter((j) => j.id !== id);
+            this.pastJobs.unshift(res.job);
+          }
+        }
+        return res;
+      } catch (err) {
+        this.error = err.message || 'Failed to submit your decision.';
         throw err;
       } finally {
         this.isLoading = false;

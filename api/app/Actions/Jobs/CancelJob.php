@@ -32,6 +32,7 @@ class CancelJob
 
             $job->status = $toStatus;
             $job->cancelled_at = now();
+            $job->cancel_reason = $reason;
             $job->save();
 
             $note = $reason ?: 'Job cancelled by customer';

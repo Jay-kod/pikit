@@ -4,8 +4,10 @@ namespace App\Http\Controllers\Api\V1;
 
 use App\Actions\Jobs\CancelJob;
 use App\Actions\Jobs\CreateJob;
+use App\Actions\Jobs\DecideJobLoadApproval;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Job\CancelJobRequest;
+use App\Http\Requests\Job\DecideLoadApprovalRequest;
 use App\Http\Requests\Jobs\CreateJobRequest;
 use App\Http\Resources\JobResource;
 use App\Models\Job;
@@ -41,9 +43,17 @@ class JobController extends Controller
      */
     public function store(CreateJobRequest $request, CreateJob $action): JsonResponse
     {
+        $data = $request->validated();
+        $draft = null;
+        if (! empty($data['draft_id'])) {
+            $draft = $request->user()->jobDrafts()->findOrFail($data['draft_id']);
+        }
+        unset($data['draft_id']);
+
         $job = $action->execute(
             customer: $request->user(),
-            data: $request->validated()
+            data: $data,
+            draft: $draft,
         );
 
         return response()->json([
@@ -63,6 +73,7 @@ class JobController extends Controller
             'depot',
             'speedTier',
             'sizeTier',
+            'verifiedSizeTier',
             'priceLines',
             'statusHistory.actor',
             'photos',
@@ -88,6 +99,32 @@ class JobController extends Controller
         return response()->json([
             'job' => new JobResource($cancelledJob),
             'message' => 'Job cancelled successfully.',
+        ], Response::HTTP_OK);
+    }
+
+    /**
+     * Approve or decline a revised load size/weight fee before pickup.
+     */
+    public function decideLoadApproval(
+        DecideLoadApprovalRequest $request,
+        Job $job,
+        DecideJobLoadApproval $action
+    ): JsonResponse {
+        $this->authorize('approveLoad', $job);
+
+        $decision = $request->validated('decision');
+        $updatedJob = $action->execute(
+            job: $job,
+            customer: $request->user(),
+            decision: $decision,
+            reason: $request->validated('reason'),
+        );
+
+        return response()->json([
+            'job' => new JobResource($updatedJob),
+            'message' => $decision === 'approve'
+                ? 'Updated delivery fee approved. Your rider can proceed with pickup.'
+                : 'Updated delivery fee declined and delivery cancelled.',
         ], Response::HTTP_OK);
     }
 }
