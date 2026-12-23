@@ -35,35 +35,35 @@ const joinedDate = computed(() => {
 });
 const needsAction = computed(() => authStore.user?.account_needs_action === true);
 
-const accountPages = [
+const accountPages = computed(() => [
   { section: 'profile', title: 'Personal details & photo', description: 'Update your name and profile picture.', status: null, icon: 'person' },
   { section: 'email', title: 'Email & sign-in', description: 'Check the email linked to your Google account.', status: () => authStore.user?.is_email_verified ? 'Verified' : 'Not verified', icon: 'mail' },
   { section: 'phone', title: 'Phone verification', description: 'Confirm the number used for delivery updates.', status: () => authStore.user?.is_phone_verified ? 'Verified' : 'Not verified', icon: 'phone' },
-  { section: 'identity', title: 'Identity verification', description: 'Government ID approval is required before requesting a delivery.', status: () => kycLabel.value, icon: 'shield' },
+  { section: 'identity', title: 'Identity verification', description: authStore.isRider ? 'Government ID approval for rider clearance.' : 'Government ID approval is required before requesting a delivery.', status: () => kycLabel.value, icon: 'shield' },
   { section: 'devices', title: 'Devices & sessions', description: 'See and sign out of devices using your account.', status: null, icon: 'devices' },
   { section: 'security', title: 'Security & notifications', description: 'Lock this device and choose delivery alerts.', status: () => authStore.isBiometricEnabled ? 'Device lock on' : 'Device lock off', icon: 'settings' },
   { section: 'locations', title: 'Locations & saved places', description: 'Manage trusted delivery and drop-off locations.', status: null, icon: 'pin' },
   { section: 'refunds', title: 'Refund bank details', description: 'Respond to a bank-details request only when a refund needs it.', status: null, icon: 'bank' },
-];
+]);
 
 const accountGroups = computed(() => [
   {
     id: 'profile-verification',
     title: 'Profile & verification',
     description: 'Your personal details and verification status.',
-    pages: accountPages.filter(page => ['profile', 'email', 'phone', 'identity'].includes(page.section)),
+    pages: accountPages.value.filter(page => ['profile', 'email', 'phone', 'identity'].includes(page.section)),
   },
   {
     id: 'security-devices',
     title: 'Security & devices',
     description: 'Manage sign-in sessions, device lock, and alerts.',
-    pages: accountPages.filter(page => ['devices', 'security'].includes(page.section)),
+    pages: accountPages.value.filter(page => ['devices', 'security'].includes(page.section)),
   },
   {
     id: 'delivery-details',
     title: 'Delivery details',
     description: 'Saved places and refund requests.',
-    pages: accountPages.filter(page => ['locations', 'refunds'].includes(page.section)),
+    pages: accountPages.value.filter(page => ['locations', 'refunds'].includes(page.section)),
   },
   {
     id: 'more',

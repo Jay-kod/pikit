@@ -775,7 +775,7 @@ watch(section, () => {
         <button type="button" class="flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-700 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-200" aria-label="Back to account" @click="router.push({ name: 'account' })">
           <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7" /></svg>
         </button>
-        <div class="min-w-0 flex-1"><h1 ref="identityHeading" tabindex="-1" class="text-lg font-bold text-slate-900 dark:text-slate-100">{{ title }}</h1><p class="text-xs text-slate-500 dark:text-slate-400">{{ section === 'identity' ? 'Verify your government ID to request deliveries.' : 'Manage your Pikit account securely.' }}</p></div>
+        <div class="min-w-0 flex-1"><h1 ref="identityHeading" tabindex="-1" class="text-lg font-bold text-slate-900 dark:text-slate-100">{{ title }}</h1><p class="text-xs text-slate-500 dark:text-slate-400">{{ section === 'identity' ? (authStore.isRider ? 'Verify your government ID for rider clearance.' : 'Verify your government ID to request deliveries.') : 'Manage your Pikit account securely.' }}</p></div>
         <span
           v-if="section === 'profile'"
           class="status-indicator-dot h-3 w-3 shrink-0 rounded-full"

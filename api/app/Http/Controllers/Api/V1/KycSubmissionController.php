@@ -23,9 +23,15 @@ class KycSubmissionController extends Controller
 {
     public function show(Request $request, KycSecurityCheckService $securityChecks): JsonResponse
     {
-        abort_unless($request->user()->role === UserRole::CUSTOMER, Response::HTTP_FORBIDDEN);
+        abort_unless(
+            in_array($request->user()->role, [UserRole::CUSTOMER, UserRole::RIDER], true),
+            Response::HTTP_FORBIDDEN,
+        );
 
         $submission = $request->user()->kycSubmissions()->latest('id')->first();
+        if ($submission) {
+            $submission->setRelation('user', $request->user());
+        }
         $latestSubmissionEvent = $submission ? AuditLog::query()
             ->where('subject_type', $submission->getMorphClass())
             ->where('subject_id', $submission->id)
@@ -48,6 +54,8 @@ class KycSubmissionController extends Controller
         return response()->json([
             'submission' => $submission ? [
                 'id' => $submission->id,
+                'clearance_type' => $submission->resolvedSubjectRole(),
+                'clearance_code' => $submission->resolvedClearanceCode(),
                 'id_type' => $submission->id_type,
                 'id_last_four' => substr($submission->id_number, -4),
                 'status' => $submission->status,
@@ -186,6 +194,8 @@ class KycSubmissionController extends Controller
         return response()->json([
             'submission' => [
                 'id' => $submission->id,
+                'clearance_type' => $subjectRole,
+                'clearance_code' => $submission->resolvedClearanceCode(),
                 'id_type' => $submission->id_type,
                 'id_last_four' => substr($submission->id_number, -4),
                 'status' => $submission->status,

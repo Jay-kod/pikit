@@ -9,7 +9,7 @@ class SubmitKycRequest extends FormRequest
 {
     public function authorize(): bool
     {
-        return $this->user()?->role === UserRole::CUSTOMER;
+        return in_array($this->user()?->role, [UserRole::CUSTOMER, UserRole::RIDER], true);
     }
 
     public function rules(): array

@@ -298,24 +298,75 @@ class AccountFeaturesTest extends TestCase
 
     public function test_non_customer_roles_cannot_access_customer_kyc_endpoints(): void
     {
-        foreach ([UserRole::RIDER, UserRole::ADMIN] as $role) {
-            $user = User::factory()->create([
-                'role' => $role,
-                'status' => UserStatus::ACTIVE,
-            ]);
+        $user = User::factory()->create([
+            'role' => UserRole::ADMIN,
+            'status' => UserStatus::ACTIVE,
+        ]);
 
-            $this->actingAs($user, 'sanctum')
-                ->getJson('/api/v1/me/kyc')
-                ->assertForbidden();
+        $this->actingAs($user, 'sanctum')
+            ->getJson('/api/v1/me/kyc')
+            ->assertForbidden();
 
-            $this->postJson('/api/v1/me/kyc', [
-                'id_type' => 'nin',
-                'id_number' => '12345678901',
-                'national_id' => UploadedFile::fake()->create('national-id.pdf', 100, 'application/pdf'),
-            ])->assertForbidden();
-        }
+        $this->postJson('/api/v1/me/kyc', [
+            'id_type' => 'nin',
+            'id_number' => '12345678901',
+            'national_id' => UploadedFile::fake()->create('national-id.pdf', 100, 'application/pdf'),
+        ])->assertForbidden();
 
         $this->assertDatabaseCount('kyc_submissions', 0);
+    }
+
+    public function test_approved_rider_can_access_and_submit_rider_kyc_with_rider_clearance_code(): void
+    {
+        Storage::fake('private');
+        $riderUser = User::factory()->create([
+            'role' => UserRole::RIDER,
+            'status' => UserStatus::ACTIVE,
+            'email_verified_at' => now(),
+        ]);
+        $admin = User::factory()->create([
+            'role' => UserRole::ADMIN,
+            'status' => UserStatus::ACTIVE,
+        ]);
+        Rider::factory()->create([
+            'user_id' => $riderUser->id,
+            'status' => 'approved',
+        ]);
+
+        $this->actingAs($riderUser, 'sanctum')
+            ->getJson('/api/v1/me/kyc')
+            ->assertOk()
+            ->assertJsonPath('submission', null);
+
+        $submitResponse = $this->actingAs($riderUser, 'sanctum')
+            ->post('/api/v1/me/kyc', [
+                'id_type' => 'nin',
+                'id_number' => '25364985652',
+                'national_id' => UploadedFile::fake()->create('rider-nin.pdf', 100, 'application/pdf'),
+                'consent' => true,
+            ]);
+
+        $submitResponse->assertCreated()
+            ->assertJsonPath('submission.clearance_type', 'rider')
+            ->assertJsonPath('submission.id_last_four', '5652');
+
+        $submissionId = (int) $submitResponse->json('submission.id');
+        $expectedCode = KycSubmission::clearanceCodeFor($submissionId, 'rider');
+
+        $this->assertSame($expectedCode, $submitResponse->json('submission.clearance_code'));
+
+        $this->actingAs($riderUser, 'sanctum')
+            ->getJson('/api/v1/me/kyc')
+            ->assertOk()
+            ->assertJsonPath('submission.clearance_type', 'rider')
+            ->assertJsonPath('submission.clearance_code', $expectedCode);
+
+        $this->actingAs($admin)
+            ->getJson('/admin/api/sections/kyc')
+            ->assertOk()
+            ->assertJsonCount(0, 'rows')
+            ->assertJsonCount(1, 'rider_rows')
+            ->assertJsonPath('rider_rows.0.clearance_code', $expectedCode);
     }
 
     public function test_resubmission_replaces_and_removes_the_previous_private_document(): void
