@@ -50,6 +50,9 @@ Route::middleware(['auth', EnsureAdmin::class])->prefix('admin')->group(function
         ->whereIn('provider', ['google-routes', 'paystack', 'google-signin', 'brevo-email'])
         ->middleware('throttle:5,1')
         ->name('admin.api.integrations.test');
+    Route::post('/api/integrations/brevo-email/test-email', [AdminIntegrationController::class, 'sendTestEmail'])
+        ->middleware('throttle:5,1')
+        ->name('admin.api.integrations.brevo-test-email');
     Route::get('/api/app-content/assets/{assetId}', [AppContentController::class, 'previewAsset'])
         ->where('assetId', '[0-9a-fA-F-]{36}')
         ->name('admin.api.app-content.assets.preview');

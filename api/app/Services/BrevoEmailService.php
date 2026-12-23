@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\User;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\PendingRequest;
+use Illuminate\Http\Client\Response;
 use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Support\Facades\Http;
 use RuntimeException;
@@ -38,7 +39,7 @@ class BrevoEmailService
         $html .= '</body></html>';
 
         try {
-            $response = $this->request()
+            $response = $this->request(true)
                 ->post(self::API_BASE_URL.'/smtp/email', [
                     'sender' => [
                         'name' => $this->credentials->brevoSenderName(),
@@ -62,7 +63,7 @@ class BrevoEmailService
     }
 
     /**
-     * @return array{success: bool, message: string}
+     * @return array{success: bool, message: string, hint?: string, http_status?: int, account_email?: ?string}
      */
     public function testConnection(): array
     {
@@ -71,6 +72,10 @@ class BrevoEmailService
                 'success' => false,
                 'message' => 'Save the Brevo API key and verified sender details before testing.',
             ];
+        }
+
+        if ($keyError = $this->storedKeyTypeError()) {
+            return $keyError;
         }
 
         try {
@@ -83,24 +88,228 @@ class BrevoEmailService
         }
 
         if (! $response->successful()) {
-            return [
-                'success' => false,
-                'message' => 'Brevo rejected the connection check (HTTP '.$response->status().').',
-            ];
+            return $this->formatBrevoFailure('connection check', $response);
         }
 
         return [
             'success' => true,
             'message' => 'Brevo API key is valid. No email was sent by this test.',
+            'account_email' => is_string($response->json('email')) ? $response->json('email') : null,
         ];
     }
 
-    private function request(): PendingRequest
+    /**
+     * @return array{
+     *     success: bool,
+     *     message: string,
+     *     hint?: string,
+     *     http_status?: int,
+     *     message_id?: ?string,
+     *     recipient_email?: string,
+     *     tested_at: string
+     * }
+     */
+    public function sendTestEmail(string $recipientEmail, ?string $recipientName = null): array
     {
-        return Http::acceptJson()
-            ->asJson()
-            ->withHeaders(['api-key' => $this->credentials->brevoApiKey()])
+        $testedAt = now()->toIso8601String();
+
+        if (! $this->credentials->brevoEmailConfigured()) {
+            return [
+                'success' => false,
+                'message' => 'Save the Brevo API key and verified sender details before sending a test email.',
+                'tested_at' => $testedAt,
+            ];
+        }
+
+        if ($keyError = $this->storedKeyTypeError()) {
+            return [
+                ...$keyError,
+                'tested_at' => $testedAt,
+            ];
+        }
+
+        $senderName = (string) $this->credentials->brevoSenderName();
+        $senderEmail = (string) $this->credentials->brevoSenderEmail();
+        $timestampUtc = now()->utc()->toIso8601String();
+
+        $html = '<!doctype html><html><body style="font-family:Inter,system-ui,-apple-system,sans-serif;background:#f4f7f5;color:#16231c;padding:24px;">'
+            .'<div style="max-width:520px;margin:0 auto;background:#ffffff;border:1px solid #dce5df;border-radius:12px;padding:24px;">'
+            .'<p style="margin:0 0 8px;font-size:12px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;color:#087c50;">Pikit Email API</p>'
+            .'<h1 style="margin:0 0 12px;font-size:20px;">Brevo delivery test succeeded</h1>'
+            .'<p style="margin:0 0 16px;font-size:14px;line-height:1.55;color:#35473d;">This test message confirms that Pikit can send transactional emails through Brevo using your configured sender details.</p>'
+            .'<div style="background:#f8fbf9;border:1px solid #dce5df;border-radius:8px;padding:12px 14px;font-size:13px;line-height:1.6;">'
+            .'<div><strong>Sender:</strong> '.$this->escape($senderName).' &lt;'.$this->escape($senderEmail).'&gt;</div>'
+            .'<div><strong>Recipient:</strong> '.$this->escape($recipientEmail).'</div>'
+            .'<div><strong>Sent at (UTC):</strong> '.$this->escape($timestampUtc).'</div>'
+            .'</div></div></body></html>';
+
+        $text = implode("\n\n", [
+            'Pikit Email API — Brevo delivery test succeeded.',
+            'This test message confirms that Pikit can send transactional emails through Brevo using your configured sender details.',
+            sprintf('Sender: %s <%s>', $senderName, $senderEmail),
+            sprintf('Recipient: %s', $recipientEmail),
+            sprintf('Sent at (UTC): %s', $timestampUtc),
+        ]);
+
+        try {
+            $response = $this->request(true)
+                ->post(self::API_BASE_URL.'/smtp/email', [
+                    'sender' => [
+                        'name' => $senderName,
+                        'email' => $senderEmail,
+                    ],
+                    'to' => [[
+                        'email' => $recipientEmail,
+                        'name' => $recipientName ?: $recipientEmail,
+                    ]],
+                    'subject' => 'Pikit Brevo test email',
+                    'htmlContent' => $html,
+                    'textContent' => $text,
+                ]);
+        } catch (ConnectionException) {
+            return [
+                'success' => false,
+                'message' => 'Could not reach Brevo. Check server network connectivity.',
+                'tested_at' => $testedAt,
+            ];
+        }
+
+        if (! $response->successful()) {
+            return [
+                ...$this->formatBrevoFailure('test email delivery', $response),
+                'tested_at' => $testedAt,
+            ];
+        }
+
+        return [
+            'success' => true,
+            'message' => 'Test email accepted by Brevo for delivery.',
+            'message_id' => is_string($response->json('messageId')) ? $response->json('messageId') : null,
+            'recipient_email' => $recipientEmail,
+            'tested_at' => $testedAt,
+        ];
+    }
+
+    /**
+     * @return ?array{success: false, message: string, hint: string}
+     */
+    private function storedKeyTypeError(): ?array
+    {
+        $apiKey = trim((string) $this->credentials->brevoApiKey());
+
+        if (str_starts_with($apiKey, 'xsmtpsib-')) {
+            return [
+                'success' => false,
+                'message' => 'Saved key is a Brevo SMTP key (xsmtpsib-...), not a v3 API key.',
+                'hint' => 'Replace it with a Brevo v3 API key (starts with xkeysib-) from Brevo → SMTP & API → API Keys.',
+            ];
+        }
+
+        return null;
+    }
+
+    /**
+     * @return array{success: false, http_status: int, message: string, hint: string}
+     */
+    private function formatBrevoFailure(string $context, Response $response): array
+    {
+        $status = $response->status();
+        $rawMessage = $this->sanitizeProviderMessage($response->json('message'));
+        $normalized = strtolower($rawMessage ?? '');
+
+        if ($status === 401) {
+            if ($normalized !== '' && (
+                str_contains($normalized, 'unrecognised ip')
+                || str_contains($normalized, 'unrecognized ip')
+                || str_contains($normalized, 'authorised_ips')
+                || str_contains($normalized, 'authorized ip')
+            )) {
+                $ip = $this->extractIpAddress($rawMessage ?? '');
+
+                return [
+                    'success' => false,
+                    'http_status' => 401,
+                    'message' => 'Brevo rejected the '.$context.' (HTTP 401): this server IP'.($ip ? ' ('.$ip.')' : '').' is not authorized in Brevo.',
+                    'hint' => 'Open Brevo → Security → Authorized IPs and add '.($ip ?: 'your server outbound IP').', or disable unknown-IP blocking if your host uses dynamic outbound IPs.',
+                ];
+            }
+
+            return [
+                'success' => false,
+                'http_status' => 401,
+                'message' => 'Brevo rejected the '.$context.' (HTTP 401): API key was not accepted.',
+                'hint' => 'Make sure you saved an active Brevo v3 API key (starts with xkeysib-, not an SMTP key xsmtpsib-) from Brevo → SMTP & API → API Keys, and check Brevo → Security → Authorized IPs.',
+            ];
+        }
+
+        if ($status === 400) {
+            return [
+                'success' => false,
+                'http_status' => 400,
+                'message' => 'Brevo rejected the '.$context.' (HTTP 400)'.($rawMessage ? ': '.$rawMessage : '.'),
+                'hint' => 'Confirm that the sender address is verified in Brevo → Senders, Domains & Dedicated IPs and that the recipient email is valid.',
+            ];
+        }
+
+        $hint = match (true) {
+            $status === 402 => 'Check your Brevo plan status or remaining email quota.',
+            $status === 403 => 'Check that the API key has permission for this action and that your Brevo account is active.',
+            $status === 429 => 'Brevo rate limit reached. Wait a moment before trying again.',
+            $status >= 500 => 'Brevo reported a temporary server error. Try again shortly.',
+            default => 'Check your Brevo account settings and try again.',
+        };
+
+        return [
+            'success' => false,
+            'http_status' => $status,
+            'message' => 'Brevo rejected the '.$context.' (HTTP '.$status.')'.($rawMessage ? ': '.$rawMessage : '.'),
+            'hint' => $hint,
+        ];
+    }
+
+    private function sanitizeProviderMessage(mixed $value): ?string
+    {
+        if (! is_string($value)) {
+            return null;
+        }
+
+        $cleaned = trim(preg_replace('/\s+/', ' ', $value) ?? '');
+        if ($cleaned === '') {
+            return null;
+        }
+
+        $apiKey = trim((string) $this->credentials->brevoApiKey());
+        if ($apiKey !== '') {
+            $cleaned = str_replace($apiKey, '[REDACTED]', $cleaned);
+        }
+
+        if (strlen($cleaned) > 180) {
+            $cleaned = rtrim(substr($cleaned, 0, 177)).'...';
+        }
+
+        return $cleaned;
+    }
+
+    private function extractIpAddress(string $message): ?string
+    {
+        if (preg_match('/\b(?:\d{1,3}\.){3}\d{1,3}\b/', $message, $ipv4) === 1) {
+            return $ipv4[0];
+        }
+
+        if (preg_match('/\b(?:[0-9a-fA-F]{0,4}:){2,7}[0-9a-fA-F]{0,4}\b/', $message, $ipv6) === 1) {
+            return $ipv6[0];
+        }
+
+        return null;
+    }
+
+    private function request(bool $asJson = false): PendingRequest
+    {
+        $pending = Http::acceptJson()
+            ->withHeaders(['api-key' => trim((string) $this->credentials->brevoApiKey())])
             ->timeout(10);
+
+        return $asJson ? $pending->asJson() : $pending;
     }
 
     private function escape(string $value): string

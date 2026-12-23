@@ -246,6 +246,168 @@ class AdminIntegrationTest extends TestCase
         Mail::assertNothingOutgoing();
     }
 
+    public function test_brevo_settings_reject_smtp_keys_and_non_v3_api_keys(): void
+    {
+        $admin = $this->createAdmin();
+
+        $this->actingAs($admin)
+            ->withSession($this->adminActionStepUp($admin, 'brevo.email'))
+            ->postJson('/admin/api/actions/brevo.email', [
+                'api_key' => 'xsmtpsib-not-a-v3-api-key-1234567890',
+                'sender_email' => 'verified-sender@example.test',
+                'sender_name' => 'Pikit',
+            ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('api_key');
+
+        $this->withSession($this->adminActionStepUp($admin, 'brevo.email'))
+            ->postJson('/admin/api/actions/brevo.email', [
+                'api_key' => 'arbitrary-key-without-prefix-1234567890',
+                'sender_email' => 'verified-sender@example.test',
+                'sender_name' => 'Pikit',
+            ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('api_key');
+
+        app(IntegrationCredentialService::class)->saveBrevoEmailSettings(
+            'xsmtpsib-legacy-stored-smtp-key-1234567890',
+            'verified-sender@example.test',
+            'Pikit',
+        );
+        Http::fake();
+
+        $this->postJson('/admin/api/integrations/brevo-email/test')
+            ->assertOk()
+            ->assertJsonPath('success', false)
+            ->assertSee('SMTP key (xsmtpsib-...)')
+            ->assertSee('xkeysib-');
+
+        $this->postJson('/admin/api/integrations/brevo-email/test-email', [
+            'recipient_email' => 'qa-inbox@example.test',
+        ])
+            ->assertOk()
+            ->assertJsonPath('success', false)
+            ->assertSee('SMTP key (xsmtpsib-...)')
+            ->assertSee('xkeysib-');
+
+        Http::assertNothingSent();
+    }
+
+    public function test_brevo_connection_test_surfaces_401_ip_and_key_diagnostics_without_exposing_key(): void
+    {
+        $admin = $this->createAdmin();
+        $apiKey = 'xkeysib-test-brevo-401-api-key-123456';
+        app(IntegrationCredentialService::class)->saveBrevoEmailSettings(
+            $apiKey,
+            'verified-sender@example.test',
+            'Pikit',
+        );
+
+        Http::fake([
+            'https://api.brevo.com/v3/account' => Http::sequence()
+                ->push([
+                    'message' => 'We have detected you are using an unrecognised IP address 203.0.113.42 to perform API requests using key '.$apiKey,
+                    'code' => 'unauthorized',
+                ], 401)
+                ->push([
+                    'message' => 'Key not found',
+                    'code' => 'unauthorized',
+                ], 401),
+        ]);
+
+        $this->actingAs($admin)
+            ->postJson('/admin/api/integrations/brevo-email/test')
+            ->assertOk()
+            ->assertJsonPath('success', false)
+            ->assertJsonPath('http_status', 401)
+            ->assertSee('203.0.113.42')
+            ->assertSee('Authorized IPs')
+            ->assertDontSee($apiKey);
+
+        $this->postJson('/admin/api/integrations/brevo-email/test')
+            ->assertOk()
+            ->assertJsonPath('success', false)
+            ->assertJsonPath('http_status', 401)
+            ->assertSee('xkeysib-')
+            ->assertDontSee($apiKey);
+    }
+
+    public function test_brevo_test_email_endpoint_validates_sends_audits_and_reports_failures(): void
+    {
+        $customer = User::factory()->create([
+            'role' => UserRole::CUSTOMER,
+            'status' => UserStatus::ACTIVE,
+        ]);
+
+        $this->actingAs($customer)
+            ->postJson('/admin/api/integrations/brevo-email/test-email', [
+                'recipient_email' => 'recipient@example.test',
+            ])
+            ->assertForbidden();
+
+        $admin = $this->createAdmin();
+
+        $this->actingAs($admin)
+            ->postJson('/admin/api/integrations/brevo-email/test-email', [
+                'recipient_email' => 'not-an-email',
+            ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('recipient_email');
+
+        $this->postJson('/admin/api/integrations/brevo-email/test-email', [
+            'recipient_email' => 'recipient@example.test',
+        ])
+            ->assertOk()
+            ->assertJsonPath('provider', 'brevo-email')
+            ->assertJsonPath('success', false);
+
+        $apiKey = 'xkeysib-test-brevo-send-test-email-123456';
+        app(IntegrationCredentialService::class)->saveBrevoEmailSettings(
+            $apiKey,
+            'verified-sender@example.test',
+            'Pikit',
+        );
+
+        Http::fake([
+            'https://api.brevo.com/v3/smtp/email' => Http::sequence()
+                ->push(['messageId' => '<test-email-id-123@brevo.local>'], 201)
+                ->push(['message' => 'sender is not valid'], 400),
+        ]);
+
+        $this->postJson('/admin/api/integrations/brevo-email/test-email', [
+            'recipient_email' => 'qa-inbox@example.test',
+        ])
+            ->assertOk()
+            ->assertJsonPath('provider', 'brevo-email')
+            ->assertJsonPath('success', true)
+            ->assertJsonPath('message_id', '<test-email-id-123@brevo.local>')
+            ->assertJsonPath('recipient_email', 'qa-inbox@example.test')
+            ->assertDontSee($apiKey);
+
+        Http::assertSent(fn (HttpRequest $request): bool => $request->url() === 'https://api.brevo.com/v3/smtp/email'
+            && $request->hasHeader('api-key', $apiKey)
+            && $request['sender']['email'] === 'verified-sender@example.test'
+            && $request['sender']['name'] === 'Pikit'
+            && $request['to'][0]['email'] === 'qa-inbox@example.test');
+
+        $this->postJson('/admin/api/integrations/brevo-email/test-email', [
+            'recipient_email' => 'qa-inbox@example.test',
+        ])
+            ->assertOk()
+            ->assertJsonPath('success', false)
+            ->assertJsonPath('http_status', 400)
+            ->assertSee('sender is not valid')
+            ->assertDontSee($apiKey);
+
+        $audit = AuditLog::query()
+            ->where('action', 'brevo.test_email_sent')
+            ->latest('id')
+            ->firstOrFail();
+        $auditJson = json_encode($audit->toArray(), JSON_THROW_ON_ERROR);
+        $this->assertStringNotContainsString($apiKey, $auditJson);
+        $this->assertStringNotContainsString('qa-inbox@example.test', $auditJson);
+    }
+
     public function test_google_sign_in_is_not_ready_until_a_web_client_id_is_configured(): void
     {
         $admin = $this->createAdmin();

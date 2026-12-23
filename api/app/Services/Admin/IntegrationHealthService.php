@@ -186,7 +186,12 @@ class IntegrationHealthService
     {
         $result = app(BrevoEmailService::class)->testConnection();
 
-        return $this->result($result['success'], $result['message']);
+        return array_filter([
+            ...$this->result($result['success'], $result['message']),
+            'hint' => $result['hint'] ?? null,
+            'http_status' => $result['http_status'] ?? null,
+            'account_email' => $result['account_email'] ?? null,
+        ], static fn (mixed $value): bool => $value !== null);
     }
 
     private function firebaseCredentialsConfigured(): bool

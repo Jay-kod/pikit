@@ -609,7 +609,7 @@ class AdminActionController
         ]);
         $apiKeyInput = isset($data['api_key']) ? trim((string) $data['api_key']) : '';
         $apiKey = $apiKeyInput !== ''
-            ? $this->validatedIntegrationKey($apiKeyInput, 'api_key')
+            ? $this->validatedBrevoApiKey($apiKeyInput)
             : null;
         $senderEmail = strtolower(trim($data['sender_email']));
         $senderName = trim($data['sender_name']);
@@ -644,6 +644,31 @@ class AdminActionController
         if (strlen($key) < 20 || strlen($key) > 255) {
             throw ValidationException::withMessages([
                 $field => ['Enter a valid API key.'],
+            ]);
+        }
+
+        return $key;
+    }
+
+    private function validatedBrevoApiKey(string $value): string
+    {
+        $key = $this->validatedIntegrationKey($value, 'api_key');
+
+        if (preg_match('/\s/', $key) === 1) {
+            throw ValidationException::withMessages([
+                'api_key' => ['Brevo API key cannot contain spaces or line breaks.'],
+            ]);
+        }
+
+        if (str_starts_with($key, 'xsmtpsib-')) {
+            throw ValidationException::withMessages([
+                'api_key' => ['That looks like a Brevo SMTP key (xsmtpsib-...). Create a Brevo v3 API key (xkeysib-...) under SMTP & API -> API Keys.'],
+            ]);
+        }
+
+        if (! str_starts_with($key, 'xkeysib-')) {
+            throw ValidationException::withMessages([
+                'api_key' => ['Enter a valid Brevo v3 API key starting with xkeysib-.'],
             ]);
         }
 

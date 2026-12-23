@@ -112,6 +112,8 @@ const depotEditorData = reactive({
 });
 const integrationTesting = reactive({});
 const integrationResults = reactive({});
+const brevoTestEmailSending = ref(false);
+const brevoTestEmailResult = ref(null);
 const integrationCredentialsSaving = reactive({});
 const integrationCredentialsSavedAt = reactive({});
 const integrationCredentials = reactive({
@@ -1166,6 +1168,10 @@ async function saveIntegrationCredentials(provider, credentials) {
             body: JSON.stringify(credentials),
         });
         integrationCredentialsSavedAt[provider] = (integrationCredentialsSavedAt[provider] || 0) + 1;
+        if (provider === 'brevo-email') {
+            delete integrationResults['brevo-email'];
+            brevoTestEmailResult.value = null;
+        }
         const refreshed = await loadSection();
         if (refreshed) {
             successMessage.value = provider === 'paystack'
@@ -1204,6 +1210,27 @@ async function testIntegration(provider) {
         };
     } finally {
         integrationTesting[provider] = false;
+    }
+}
+
+async function sendBrevoTestEmail(recipientEmail) {
+    brevoTestEmailSending.value = true;
+    brevoTestEmailResult.value = null;
+
+    try {
+        brevoTestEmailResult.value = await requestJson('/admin/api/integrations/brevo-email/test-email', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ recipient_email: recipientEmail }),
+        });
+    } catch (error) {
+        brevoTestEmailResult.value = {
+            success: false,
+            message: error.message || 'The test email could not be sent.',
+            tested_at: new Date().toISOString(),
+        };
+    } finally {
+        brevoTestEmailSending.value = false;
     }
 }
 
@@ -2617,8 +2644,12 @@ onUnmounted(() => {
                     :saved-at="integrationCredentialsSavedAt['brevo-email']"
                     :testing="integrationTesting['brevo-email']"
                     :test-result="integrationResults['brevo-email']"
+                    :sending-test-email="brevoTestEmailSending"
+                    :test-email-result="brevoTestEmailResult"
+                    :default-test-email="user?.email || ''"
                     @save="saveIntegrationCredentials('brevo-email', $event)"
                     @test="testIntegration('brevo-email')"
+                    @send-test-email="sendBrevoTestEmail"
                     @refresh="loadSection"
                 />
 
