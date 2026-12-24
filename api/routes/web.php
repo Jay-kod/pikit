@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Admin\AdminActionController;
 use App\Http\Controllers\Admin\AdminAuthController;
+use App\Http\Controllers\Admin\AdminBroadcastController;
 use App\Http\Controllers\Admin\AdminDataController;
 use App\Http\Controllers\Admin\AdminIntegrationController;
 use App\Http\Controllers\Admin\AdminIntegrationCredentialsController;
@@ -54,6 +55,12 @@ Route::middleware(['auth', EnsureAdmin::class])->prefix('admin')->group(function
     Route::delete('/api/notifications/{notificationId}', [AdminNotificationController::class, 'destroy'])
         ->where('notificationId', '[0-9a-fA-F-]{36}')
         ->name('admin.api.notifications.destroy');
+    Route::post('/api/broadcasts', [AdminBroadcastController::class, 'store'])
+        ->middleware('throttle:10,1')
+        ->name('admin.api.broadcasts.store');
+    Route::post('/api/broadcasts/{broadcast}/deactivate', [AdminBroadcastController::class, 'deactivate'])
+        ->whereNumber('broadcast')
+        ->name('admin.api.broadcasts.deactivate');
     Route::get('/api/integrations/credentials', AdminIntegrationCredentialsController::class)
         ->name('admin.api.integrations.credentials');
     Route::post('/api/integrations/{provider}/test', AdminIntegrationController::class)
@@ -170,6 +177,7 @@ Route::middleware(['auth', EnsureAdmin::class])->prefix('admin')->group(function
             'admins',
             'audit-logs',
             'notifications',
+            'broadcasts',
             'kyc',
             'admin-security',
         ])

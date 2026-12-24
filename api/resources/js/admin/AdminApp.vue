@@ -1,5 +1,6 @@
 <script setup>
 import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
+import AdminBroadcasts from './AdminBroadcasts.vue';
 import AdminNotifications from './AdminNotifications.vue';
 import AppContentEditor from './AppContentEditor.vue';
 import ApiIntegrations from './ApiIntegrations.vue';
@@ -126,6 +127,8 @@ const notificationFilters = reactive({
 const notificationsRefreshing = ref(false);
 const notificationBusyId = ref('');
 const notificationsBulkBusy = ref(false);
+const broadcastSubmitting = ref(false);
+const broadcastDeactivatingId = ref('');
 const integrationCredentialsSaving = reactive({});
 const integrationCredentialsSavedAt = reactive({});
 const integrationCredentials = reactive({
@@ -167,6 +170,7 @@ const navigation = [
     { group: 'Operations', items: [
         { id: 'dashboard', label: 'Dashboard', icon: '◷' },
         { id: 'notifications', label: 'Notifications', icon: '♧' },
+        { id: 'broadcasts', label: 'Broadcasts', icon: '◈' },
         { id: 'assign-queue', label: 'Unassigned jobs', icon: '⇄' },
         { id: 'jobs', label: 'Jobs', icon: '▤' },
         { id: 'riders', label: 'Riders', icon: '♙' },
@@ -238,6 +242,7 @@ const sectionDescription = computed(() => ({
     branding: 'Update the project icon and browser tab favicon.',
     'app-content': 'Edit welcome screens, announcements, help, legal copy, and notification templates.',
     admins: 'Manage administrator access.',
+    broadcasts: 'Send app release alerts and announcements to customers and riders.',
     kyc: 'Review customer government ID checks and rider onboarding clearances separately.',
     'admin-security': 'Manage Google Authenticator for serious administrative actions.',
     'audit-logs': 'A read-only record of administrative changes.',
@@ -734,6 +739,42 @@ async function loadSection() {
         loading.value = false;
     }
     return null;
+}
+
+async function submitBroadcast(payload) {
+    errorMessage.value = '';
+    successMessage.value = '';
+    broadcastSubmitting.value = true;
+    try {
+        const response = await requestJson('/admin/api/broadcasts', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload),
+        });
+        await loadSection();
+        successMessage.value = response.message || 'Broadcast alert sent.';
+    } catch (error) {
+        errorMessage.value = error.message || 'Could not send broadcast alert.';
+    } finally {
+        broadcastSubmitting.value = false;
+    }
+}
+
+async function deactivateBroadcast(broadcastId) {
+    errorMessage.value = '';
+    successMessage.value = '';
+    broadcastDeactivatingId.value = broadcastId;
+    try {
+        const response = await requestJson(`/admin/api/broadcasts/${encodeURIComponent(broadcastId)}/deactivate`, {
+            method: 'POST',
+        });
+        await loadSection();
+        successMessage.value = response.message || 'Broadcast banner deactivated.';
+    } catch (error) {
+        errorMessage.value = error.message || 'Could not deactivate broadcast banner.';
+    } finally {
+        broadcastDeactivatingId.value = '';
+    }
 }
 
 async function markNotificationRead(notificationId) {
@@ -2855,6 +2896,16 @@ onUnmounted(() => {
                     @clear-read="clearReadNotifications"
                     @open-job="openJobDetail"
                     @open-customer="openCustomerAudit"
+                />
+
+                <AdminBroadcasts
+                    v-else-if="currentSection === 'broadcasts' && pageData"
+                    :data="pageData"
+                    :submitting="broadcastSubmitting"
+                    :deactivating-id="broadcastDeactivatingId"
+                    @refresh="loadSection"
+                    @submit="submitBroadcast"
+                    @deactivate="deactivateBroadcast"
                 />
 
                 <AppContentEditor

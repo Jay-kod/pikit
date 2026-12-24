@@ -8,6 +8,7 @@ import LoadingState from '../components/common/LoadingState.vue';
 import EmptyState from '../components/common/EmptyState.vue';
 import ErrorState from '../components/common/ErrorState.vue';
 import OfflineState from '../components/common/OfflineState.vue';
+import AppUpdateBanner from '../components/common/AppUpdateBanner.vue';
 
 const router = useRouter();
 const riderStore = useRiderStore();
@@ -177,6 +178,8 @@ onUnmounted(() => {
         </button>
       </div>
     </div>
+
+    <AppUpdateBanner class="mt-4" />
 
     <p
       v-if="isSuspended"

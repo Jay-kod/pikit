@@ -128,6 +128,70 @@ class BrevoEmailService
         );
     }
 
+    /**
+     * @param  array<int, string>  $highlights
+     */
+    public function sendBroadcastEmail(
+        User $user,
+        string $title,
+        string $body,
+        array $highlights = [],
+        ?string $appVersion = null,
+        ?string $downloadUrl = null,
+    ): void {
+        $recipientEmail = (string) $user->email;
+        $safeName = $this->escape((string) $user->name);
+        $safeTitle = $this->escape($title);
+        $safeBody = $this->escape($body);
+        $kicker = $appVersion ? 'Pikit App Update · v'.$this->escape($appVersion) : 'Pikit Announcement';
+
+        $highlightsHtml = '';
+        if ($highlights !== []) {
+            $items = implode('', array_map(
+                fn (string $item): string => '<li style="margin:0 0 6px;">'.$this->escape($item).'</li>',
+                $highlights,
+            ));
+            $highlightsHtml = '<div style="margin:16px 0;background:#f8fbf9;border:1px solid #dce5df;border-radius:10px;padding:14px 18px;">'
+                .'<p style="margin:0 0 8px;font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:0.05em;color:#087c50;">What\'s changed</p>'
+                .'<ul style="margin:0;padding-left:18px;font-size:13.5px;line-height:1.5;color:#16231c;">'.$items.'</ul>'
+                .'</div>';
+        }
+
+        $ctaHtml = '';
+        if ($downloadUrl !== null && $downloadUrl !== '') {
+            $safeUrl = $this->escape($downloadUrl);
+            $ctaLabel = $appVersion ? 'Download Pikit v'.$this->escape($appVersion) : 'Download update';
+            $ctaHtml = '<p style="margin:18px 0 0;"><a href="'.$safeUrl.'" style="display:inline-block;background:#087c50;color:#ffffff;text-decoration:none;font-weight:700;font-size:14px;padding:11px 18px;border-radius:10px;">'.$ctaLabel.'</a></p>';
+        }
+
+        $html = '<!doctype html><html><body style="font-family:Inter,system-ui,-apple-system,sans-serif;background:#f4f7f5;color:#16231c;padding:24px;">'
+            .'<div style="max-width:540px;margin:0 auto;background:#ffffff;border:1px solid #dce5df;border-radius:14px;padding:28px;">'
+            .'<p style="margin:0 0 8px;font-size:12px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;color:#087c50;">'.$kicker.'</p>'
+            .'<h1 style="margin:0 0 12px;font-size:20px;">'.$safeTitle.'</h1>'
+            .'<p style="margin:0 0 12px;font-size:14px;line-height:1.55;color:#35473d;">Hi '.$safeName.',</p>'
+            .'<p style="margin:0;font-size:14px;line-height:1.6;color:#35473d;">'.$safeBody.'</p>'
+            .$highlightsHtml
+            .$ctaHtml
+            .'</div></body></html>';
+
+        $textLines = ["Hi {$user->name},", $title, $body];
+        if ($highlights !== []) {
+            $textLines[] = "What's changed:\n".implode("\n", array_map(fn (string $item): string => '- '.$item, $highlights));
+        }
+        if ($downloadUrl !== null && $downloadUrl !== '') {
+            $textLines[] = 'Download update: '.$downloadUrl;
+        }
+
+        $this->postTransactionalEmail(
+            recipientEmail: $recipientEmail,
+            recipientName: (string) $user->name,
+            subject: $appVersion ? "{$title} (v{$appVersion})" : $title,
+            htmlContent: $html,
+            textContent: implode("\n\n", $textLines),
+            errorContext: 'broadcast notification email',
+        );
+    }
+
     private function postTransactionalEmail(
         string $recipientEmail,
         string $recipientName,

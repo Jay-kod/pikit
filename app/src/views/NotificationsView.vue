@@ -100,16 +100,21 @@ onUnmounted(() => {
           description="Delivery and account updates will appear here."
         />
         <section v-else class="space-y-2" aria-label="Recent notifications">
-          <button
+          <div
             v-for="notification in notificationsStore.notifications"
             :key="notification.id"
-            type="button"
-            class="account-card-motion flex w-full items-start gap-3 rounded-2xl border px-4 py-4 text-left shadow-sm transition-colors"
-            :class="notification.read_at
-              ? 'border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900'
-              : 'border-emerald-200 bg-emerald-50/70 dark:border-emerald-900 dark:bg-emerald-950/30'"
-            :disabled="isOffline"
-            @click="openNotification(notification)"
+            role="button"
+            tabindex="0"
+            class="account-card-motion flex w-full cursor-pointer items-start gap-3 rounded-2xl border px-4 py-4 text-left shadow-sm transition-colors"
+            :class="[
+              notification.read_at
+                ? 'border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900'
+                : 'border-emerald-200 bg-emerald-50/70 dark:border-emerald-900 dark:bg-emerald-950/30',
+              isOffline ? 'pointer-events-none opacity-70' : '',
+            ]"
+            @click="!isOffline && openNotification(notification)"
+            @keydown.enter.prevent="!isOffline && openNotification(notification)"
+            @keydown.space.prevent="!isOffline && openNotification(notification)"
           >
             <span
               class="mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full"
@@ -117,12 +122,40 @@ onUnmounted(() => {
               aria-hidden="true"
             ></span>
             <span class="min-w-0 flex-1">
-              <span class="block text-sm font-bold text-slate-900 dark:text-slate-100">{{ notification.title }}</span>
-              <span class="mt-1 block text-xs leading-relaxed text-slate-600 dark:text-slate-300">{{ notification.body }}</span>
+              <span class="flex flex-wrap items-center gap-2">
+                <span class="block text-sm font-bold text-slate-900 dark:text-slate-100">{{ notification.title }}</span>
+                <span
+                  v-if="notification.data?.app_version"
+                  class="inline-flex items-center rounded-full bg-emerald-700 px-2 py-0.5 text-[10px] font-bold text-white"
+                >
+                  Update v{{ notification.data.app_version }}
+                </span>
+              </span>
+              <span class="mt-1 block whitespace-pre-line text-xs leading-relaxed text-slate-600 dark:text-slate-300">
+                {{ notification.data?.highlights?.length ? (notification.data.summary || notification.body) : notification.body }}
+              </span>
+              <ul
+                v-if="notification.data?.highlights?.length"
+                class="mt-2 list-disc space-y-1 pl-4 text-xs text-slate-700 dark:text-slate-200"
+              >
+                <li v-for="(item, idx) in notification.data.highlights" :key="idx">{{ item }}</li>
+              </ul>
+              <span v-if="notification.data?.download_url" class="mt-2.5 block">
+                <a
+                  :href="notification.data.download_url"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  class="inline-flex min-h-8 items-center gap-1 rounded-lg bg-emerald-700 px-3 py-1 text-[11px] font-bold text-white shadow-sm hover:bg-emerald-800"
+                  @click.stop
+                >
+                  Download update
+                  <span aria-hidden="true">↗</span>
+                </a>
+              </span>
               <span class="mt-2 block text-[10px] text-slate-500 dark:text-slate-400">{{ formatDate(notification.created_at) }}</span>
             </span>
             <span v-if="notification.data?.job_id" class="text-[10px] font-bold text-emerald-700 dark:text-emerald-300">View</span>
-          </button>
+          </div>
         </section>
       </template>
     </main>

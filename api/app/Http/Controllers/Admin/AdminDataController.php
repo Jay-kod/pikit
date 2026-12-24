@@ -8,6 +8,7 @@ use App\Enums\RiderStatus;
 use App\Enums\UserRole;
 use App\Http\Requests\Admin\ListDashboardActivityRequest;
 use App\Models\AuditLog;
+use App\Models\BroadcastAnnouncement;
 use App\Models\Depot;
 use App\Models\Dispute;
 use App\Models\DistanceBand;
@@ -24,6 +25,7 @@ use App\Models\SpeedTier;
 use App\Models\User;
 use App\Models\WebhookEvent;
 use App\Services\Admin\AdminNotificationService;
+use App\Services\Admin\BroadcastAnnouncementService;
 use App\Services\Admin\DashboardMetrics;
 use App\Services\Admin\IntegrationHealthService;
 use App\Services\AppContentService;
@@ -62,6 +64,7 @@ class AdminDataController
             'admins',
             'audit-logs',
             'notifications',
+            'broadcasts',
             'kyc',
             'admin-security',
         ], true), 404);
@@ -87,6 +90,7 @@ class AdminDataController
             'admins' => $this->admins(),
             'audit-logs' => $this->auditLogs(),
             'notifications' => $this->notifications($request),
+            'broadcasts' => $this->broadcasts(),
             'kyc' => $this->kyc(),
             'admin-security' => [
                 'title' => 'Admin security',
@@ -1390,6 +1394,49 @@ class AdminDataController
         ]);
 
         return app(AdminNotificationService::class)->listForAdmin($request->user(), $filters);
+    }
+
+    private function broadcasts(): array
+    {
+        $service = app(BroadcastAnnouncementService::class);
+        $rows = BroadcastAnnouncement::query()
+            ->with('creator:id,name')
+            ->latest('id')
+            ->limit(50)
+            ->get()
+            ->map(fn (BroadcastAnnouncement $broadcast): array => $service->serialize($broadcast))
+            ->values();
+
+        return [
+            'title' => 'Broadcasts & App Updates',
+            'audience_counts' => $service->audienceCounts(),
+            'defaults' => [
+                'app_version' => $this->resolveCurrentAppVersion(),
+                'download_url' => url('/downloads/pikit.apk'),
+            ],
+            'rows' => $rows,
+        ];
+    }
+
+    private function resolveCurrentAppVersion(): string
+    {
+        $packagePath = base_path('../app/package.json');
+        if (is_file($packagePath)) {
+            $decoded = json_decode((string) file_get_contents($packagePath), true);
+            if (is_array($decoded) && is_string($decoded['version'] ?? null) && $decoded['version'] !== '') {
+                return $decoded['version'];
+            }
+        }
+
+        $welcomePath = resource_path('views/welcome.blade.php');
+        if (is_file($welcomePath)) {
+            $welcomeHtml = (string) file_get_contents($welcomePath);
+            if (preg_match('/Download current version\s+([0-9]+\.[0-9]+\.[0-9]+)/i', $welcomeHtml, $matches) === 1) {
+                return $matches[1];
+            }
+        }
+
+        return '1.0.9';
     }
 
     private function serializeJob(Job $job): array

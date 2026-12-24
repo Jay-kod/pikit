@@ -8,6 +8,7 @@ import LoadingState from '../components/common/LoadingState.vue';
 import EmptyState from '../components/common/EmptyState.vue';
 import ErrorState from '../components/common/ErrorState.vue';
 import OfflineState from '../components/common/OfflineState.vue';
+import AppUpdateBanner from '../components/common/AppUpdateBanner.vue';
 
 const router = useRouter();
 const jobsStore = useJobsStore();
@@ -101,6 +102,7 @@ onUnmounted(() => {
 
 <template>
   <div class="app-shell-page mx-auto max-w-lg bg-slate-50 shadow-sm dark:bg-slate-950">
+    <AppUpdateBanner class="mx-4 mt-4" />
     <aside v-if="announcement" class="mx-4 mt-4 rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-emerald-950 dark:border-emerald-900 dark:bg-emerald-950/50 dark:text-emerald-100">
       <img v-if="announcement.image_url" :src="appContentImageUrl(announcement.image_url)" :alt="announcement.image_alt || ''" class="mb-3 max-h-40 w-full rounded-xl object-cover">
       <h2 class="text-sm font-bold">{{ announcement.title }}</h2>

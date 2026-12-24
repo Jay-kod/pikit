@@ -5,6 +5,7 @@ use App\Http\Controllers\Api\V1\AppInstallationController;
 use App\Http\Controllers\Api\V1\AuthController;
 use App\Http\Controllers\Api\V1\AvatarController;
 use App\Http\Controllers\Api\V1\AvatarUploadController;
+use App\Http\Controllers\Api\V1\BroadcastController;
 use App\Http\Controllers\Api\V1\DemoPhoneVerificationController;
 use App\Http\Controllers\Api\V1\DeviceSessionController;
 use App\Http\Controllers\Api\V1\DeviceTokenController;
@@ -110,6 +111,7 @@ Route::prefix('v1')->group(function () {
         Route::delete('me', [ProfileController::class, 'deactivate'])->middleware('throttle:5,1');
         Route::patch('me/preferences', [ProfileController::class, 'updatePreferences']);
         Route::get('me/notifications', [NotificationController::class, 'index']);
+        Route::get('me/broadcast', [BroadcastController::class, 'active']);
         Route::post('me/notifications/read-all', [NotificationController::class, 'markAllRead']);
         Route::patch('me/notifications/{notificationId}/read', [NotificationController::class, 'markRead'])
             ->where('notificationId', '[0-9a-fA-F-]{36}');
