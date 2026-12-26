@@ -1,5 +1,6 @@
 <script setup>
 import { computed, ref, watch } from 'vue';
+import { requestAdminConfirm } from './useAdminConfirm.js';
 
 const props = defineProps({
     data: { type: Object, required: true },
@@ -132,7 +133,24 @@ async function saveDraft(announce = true) {
 }
 
 async function publish() {
-    if (!window.confirm('Publish this content to the Pikit app?')) return;
+    const slidesWithImages = (content.value.onboarding?.slides || []).filter(slide => Boolean(slide.image_asset_id)).length;
+    const confirmed = await requestAdminConfirm({
+        tone: 'primary',
+        badge: 'Live App Publish',
+        title: 'Publish this content to the Pikit app?',
+        description: 'Customers and riders will immediately see the published welcome screens, announcements, help details, legal copy, and notification templates.',
+        details: [
+            { label: 'Draft state', value: isDirty.value ? 'Unsaved edits will be saved first' : `Draft v${version.value} (saved)` },
+            { label: 'Welcome screens', value: `${content.value.onboarding?.slides?.length || 0} slide(s)` },
+            { label: 'Custom slide artwork', value: `${slidesWithImages} uploaded image(s)` },
+            { label: 'Security step', value: 'Google Authenticator check follows' },
+        ],
+        requireAcknowledge: 'I have reviewed these changes and want them published to the live Pikit app.',
+        confirmLabel: 'Publish to app',
+        cancelLabel: 'Keep editing',
+    });
+    if (!confirmed) return;
+
     if (isDirty.value && !(await saveDraft(false))) return;
     saving.value = true;
     error.value = '';
@@ -192,7 +210,33 @@ function clearSlideImage(slide) {
     slide.image_alt = '';
 }
 
-function clearAnnouncementImage() {
+async function confirmRemoveSlideImage(slide) {
+    const confirmed = await requestAdminConfirm({
+        tone: 'warning',
+        badge: 'Artwork Control',
+        title: 'Remove uploaded slide image?',
+        description: 'This screen will revert to the built-in Depot illustration until you upload another image.',
+        details: [
+            { label: 'Welcome screen', value: slide.title || 'Untitled screen' },
+        ],
+        confirmLabel: 'Remove image',
+        cancelLabel: 'Keep image',
+    });
+    if (!confirmed) return;
+    clearSlideImage(slide);
+    slide.icon = 'depot';
+}
+
+async function confirmRemoveAnnouncementImage() {
+    const confirmed = await requestAdminConfirm({
+        tone: 'warning',
+        badge: 'Artwork Control',
+        title: 'Remove announcement image?',
+        description: 'The home announcement banner will show text only without an image.',
+        confirmLabel: 'Remove image',
+        cancelLabel: 'Keep image',
+    });
+    if (!confirmed) return;
     content.value.home.announcement.image_asset_id = null;
     content.value.home.announcement.image_alt = '';
 }
@@ -256,7 +300,7 @@ function clearAnnouncementImage() {
                         </label>
                         <template v-if="slide.image_asset_id">
                             <label class="app-content-field">Image alternative text<input v-model="slide.image_alt" class="admin-input" maxlength="160"></label>
-                            <button type="button" class="text-link" @click="clearSlideImage(slide); slide.icon = 'depot'">Remove uploaded image</button>
+                            <button type="button" class="text-link" @click="confirmRemoveSlideImage(slide)">Remove uploaded image</button>
                         </template>
                     </div>
                 </div>
@@ -277,7 +321,7 @@ function clearAnnouncementImage() {
             <template v-if="content.home.announcement.image_asset_id">
                 <img :src="previewUrl(content.home.announcement.image_asset_id)" :alt="content.home.announcement.image_alt" class="app-content-announcement-preview">
                 <label class="app-content-field">Image alternative text<input v-model="content.home.announcement.image_alt" class="admin-input" maxlength="160"></label>
-                <button type="button" class="text-link" @click="clearAnnouncementImage">Remove image</button>
+                <button type="button" class="text-link" @click="confirmRemoveAnnouncementImage">Remove image</button>
             </template>
         </div>
 

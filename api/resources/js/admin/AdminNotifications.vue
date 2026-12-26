@@ -1,5 +1,6 @@
 <script setup>
 import { computed, onUnmounted, ref, watch } from 'vue';
+import { requestAdminConfirm } from './useAdminConfirm.js';
 
 const props = defineProps({
     data: { type: Object, required: true },
@@ -25,7 +26,6 @@ const emit = defineEmits([
 ]);
 
 const searchInput = ref(props.filters.search || '');
-const confirmClearRead = ref(false);
 let searchDebounceTimer = null;
 
 watch(() => props.filters.search, value => {
@@ -169,30 +169,55 @@ function clearSearch() {
 }
 
 function selectState(state) {
-    confirmClearRead.value = false;
     emit('update-filters', { state, page: 1 });
 }
 
 function selectCategory(category) {
-    confirmClearRead.value = false;
     emit('update-filters', { category, page: 1 });
 }
 
 function resetFilters() {
     if (searchDebounceTimer) clearTimeout(searchDebounceTimer);
     searchInput.value = '';
-    confirmClearRead.value = false;
     emit('update-filters', { state: 'all', category: 'all', search: '', page: 1 });
 }
 
 function triggerMarkAllRead() {
-    confirmClearRead.value = false;
     emit('mark-all-read', activeCategory.value);
 }
 
-function triggerClearRead() {
-    confirmClearRead.value = false;
+async function triggerClearRead() {
+    const readCount = Number(summary.value.read || 0);
+    const confirmed = await requestAdminConfirm({
+        tone: 'danger',
+        badge: 'Inbox Cleanup',
+        title: 'Clear all read notifications?',
+        description: 'All notifications already marked as read will be permanently removed from your admin inbox.',
+        details: [
+            { label: 'Items to remove', value: `${readCount} read notification(s)` },
+        ],
+        confirmLabel: 'Clear read',
+        cancelLabel: 'Keep all',
+    });
+    if (!confirmed) return;
     emit('clear-read');
+}
+
+async function triggerDelete(item) {
+    const confirmed = await requestAdminConfirm({
+        tone: 'danger',
+        badge: 'Delete Alert',
+        title: 'Delete this notification?',
+        description: 'This removes the notification from your admin inbox.',
+        details: [
+            { label: 'Subject', value: item.title || item.message || 'Operational alert' },
+            { label: 'Category', value: categoryLabel(item.category) },
+        ],
+        confirmLabel: 'Delete',
+        cancelLabel: 'Keep',
+    });
+    if (!confirmed) return;
+    emit('delete', item.id);
 }
 
 function changePage(page) {
@@ -266,32 +291,13 @@ function formatRelativeTime(iso) {
                     {{ bulkBusy ? 'Updating…' : activeCategory === 'all' ? `Mark all read (${summary.unread || 0})` : `Mark ${categoryLabel(activeCategory).toLowerCase()} read` }}
                 </button>
 
-                <template v-if="confirmClearRead">
-                    <button
-                        type="button"
-                        class="admin-button admin-button-danger"
-                        :disabled="bulkBusy"
-                        @click="triggerClearRead"
-                    >
-                        Confirm clear ({{ summary.read || 0 }})
-                    </button>
-                    <button
-                        type="button"
-                        class="admin-button"
-                        :disabled="bulkBusy"
-                        @click="confirmClearRead = false"
-                    >
-                        Cancel
-                    </button>
-                </template>
                 <button
-                    v-else
                     type="button"
                     class="admin-button"
                     :disabled="bulkBusy || (summary.read || 0) === 0"
-                    @click="confirmClearRead = true"
+                    @click="triggerClearRead"
                 >
-                    Clear read
+                    Clear read ({{ summary.read || 0 }})
                 </button>
 
                 <button
@@ -583,7 +589,7 @@ function formatRelativeTime(iso) {
                                         class="row-action row-action-danger"
                                         :disabled="busyId === item.id || bulkBusy"
                                         aria-label="Delete notification"
-                                        @click="emit('delete', item.id)"
+                                        @click="triggerDelete(item)"
                                     >
                                         Delete
                                     </button>

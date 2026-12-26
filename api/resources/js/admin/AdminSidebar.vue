@@ -1,5 +1,6 @@
 <script setup>
 import { computed, nextTick, onMounted, ref, watch } from 'vue';
+import { requestAdminConfirm } from './useAdminConfirm.js';
 
 const COLLAPSED_STORAGE_KEY = 'pikit-admin-sidebar-collapsed';
 
@@ -41,6 +42,7 @@ const props = defineProps({
 const emit = defineEmits(['navigate', 'close']);
 
 const sidebarNav = ref(null);
+const logoutForm = ref(null);
 const filterQuery = ref('');
 const collapsedGroups = ref(loadCollapsedGroups());
 
@@ -118,6 +120,22 @@ function toggleGroup(groupName) {
 
 function selectSection(sectionId) {
     emit('navigate', sectionId);
+}
+
+async function confirmSignOut() {
+    const confirmed = await requestAdminConfirm({
+        tone: 'danger',
+        badge: 'Session Control',
+        title: 'Sign out of Pikit Admin?',
+        description: 'Your current admin session on this browser will end and you will need to sign back in.',
+        details: props.user?.email
+            ? [{ label: 'Signed in as', value: props.user.email }]
+            : [],
+        confirmLabel: 'Sign out',
+        cancelLabel: 'Stay signed in',
+    });
+    if (!confirmed) return;
+    logoutForm.value?.submit();
 }
 
 function badgeForItem(itemId) {
@@ -452,7 +470,7 @@ onMounted(() => {
                     </div>
                 </div>
 
-                <form method="post" action="/admin/logout" class="psb-logout-form">
+                <form ref="logoutForm" method="post" action="/admin/logout" class="psb-logout-form" @submit.prevent="confirmSignOut">
                     <input type="hidden" name="_token" :value="csrfToken">
                     <button type="submit" class="psb-logout-btn" title="Sign out of admin console">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">

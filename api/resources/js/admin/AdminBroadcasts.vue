@@ -1,5 +1,6 @@
 <script setup>
 import { computed, reactive, watch } from 'vue';
+import { requestAdminConfirm } from './useAdminConfirm.js';
 
 const props = defineProps({
     data: { type: Object, required: true },
@@ -112,8 +113,29 @@ function removeHighlight(index) {
     form.highlights.splice(index, 1);
 }
 
-function submitBroadcast() {
+async function submitBroadcast() {
     if (!canSubmit.value) return;
+
+    const details = [
+        { label: 'Alert type', value: form.type === 'app_update' ? 'App update alert' : 'General announcement' },
+        { label: 'Audience', value: `${audienceLabel(form.audience)} (${selectedRecipientCount.value})` },
+        { label: 'In-app banner', value: form.show_banner ? 'Shown on Home / Rider screen' : 'Alerts inbox only' },
+        { label: 'Email copy', value: form.send_email ? 'Queued for registered emails' : 'Off' },
+    ];
+    if (form.type === 'app_update') {
+        details.splice(2, 0, { label: 'Target version', value: `v${form.app_version.trim()}` });
+    }
+
+    const confirmed = await requestAdminConfirm({
+        tone: 'warning',
+        badge: 'Broadcast Dispatch',
+        title: 'Send this alert to users now?',
+        description: `This will immediately notify ${selectedRecipientCount.value} account(s) inside Pikit${form.send_email ? ' and queue emails to their addresses' : ''}.`,
+        details,
+        confirmLabel: 'Send broadcast',
+        cancelLabel: 'Review draft',
+    });
+    if (!confirmed) return;
 
     emit('submit', {
         type: form.type,
@@ -126,6 +148,23 @@ function submitBroadcast() {
         show_banner: form.show_banner,
         send_email: form.send_email,
     });
+}
+
+async function confirmDeactivate(item) {
+    const confirmed = await requestAdminConfirm({
+        tone: 'warning',
+        badge: 'Banner Control',
+        title: 'Hide this live app banner?',
+        description: 'Users will no longer see the update banner on their home screen, though past notifications stay in their inbox.',
+        details: [
+            { label: 'Alert', value: item.title },
+            { label: 'Audience', value: audienceLabel(item.audience) },
+        ],
+        confirmLabel: 'Hide banner',
+        cancelLabel: 'Keep active',
+    });
+    if (!confirmed) return;
+    emit('deactivate', item.id);
 }
 
 function formatDateTime(value) {
@@ -407,7 +446,7 @@ function audienceLabel(audience) {
                             type="button"
                             class="admin-button broadcast-small-btn"
                             :disabled="String(deactivatingId) === String(item.id)"
-                            @click="$emit('deactivate', item.id)"
+                            @click="confirmDeactivate(item)"
                         >
                             {{ String(deactivatingId) === String(item.id) ? 'Hiding…' : 'Hide live banner' }}
                         </button>

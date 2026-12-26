@@ -1,6 +1,7 @@
 <script setup>
 import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
 import AdminBroadcasts from './AdminBroadcasts.vue';
+import AdminConfirmDialog from './AdminConfirmDialog.vue';
 import AdminNotifications from './AdminNotifications.vue';
 import AdminSidebar from './AdminSidebar.vue';
 import AppContentEditor from './AppContentEditor.vue';
@@ -4066,6 +4067,8 @@ onUnmounted(() => {
                 <p class="admin-muted">Access to these details is audited. Handle them only through approved refund procedures.</p>
             </section>
         </div>
+
+        <AdminConfirmDialog />
     </div>
 </template>
 
