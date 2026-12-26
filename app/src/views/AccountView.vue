@@ -4,6 +4,7 @@ import { useRouter } from 'vue-router';
 import { useAuthStore } from '../stores/auth';
 import { useActionNoticesStore } from '../stores/actionNotices';
 import { useNotificationsStore } from '../stores/notifications';
+import { usePermissionsStore } from '../stores/permissions';
 import LoadingState from '../components/common/LoadingState.vue';
 import EmptyState from '../components/common/EmptyState.vue';
 import ErrorState from '../components/common/ErrorState.vue';
@@ -14,6 +15,7 @@ const router = useRouter();
 const authStore = useAuthStore();
 const actionNotices = useActionNoticesStore();
 const notificationsStore = useNotificationsStore();
+const permissionsStore = usePermissionsStore();
 const appVersion = appPackage.version;
 const isOffline = ref(!navigator.onLine);
 const isLoading = ref(true);
@@ -33,13 +35,14 @@ const joinedDate = computed(() => {
     ? date.toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' })
     : 'Date unavailable';
 });
-const needsAction = computed(() => authStore.user?.account_needs_action === true);
+const needsAction = computed(() => authStore.user?.account_needs_action === true || permissionsStore.needsAction);
 
 const accountPages = computed(() => [
   { section: 'profile', title: 'Personal details & photo', description: 'Update your name and profile picture.', status: null, icon: 'person' },
   { section: 'email', title: 'Email & sign-in', description: 'Check the email linked to your Google account.', status: () => authStore.user?.is_email_verified ? 'Verified' : 'Not verified', icon: 'mail' },
   { section: 'phone', title: 'Phone verification', description: 'Confirm the number used for delivery updates.', status: () => authStore.user?.is_phone_verified ? 'Verified' : 'Not verified', icon: 'phone' },
   { section: 'identity', title: 'Identity verification', description: authStore.isRider ? 'Government ID approval for rider clearance.' : 'Government ID approval is required before requesting a delivery.', status: () => kycLabel.value, icon: 'shield' },
+  { section: 'permissions', title: 'App permissions', description: 'Camera, notifications, accurate location, and photo access.', status: () => permissionsStore.needsAction ? 'Needs action' : 'All allowed', icon: 'shield' },
   { section: 'devices', title: 'Devices & sessions', description: 'See and sign out of devices using your account.', status: null, icon: 'devices' },
   { section: 'security', title: 'Security & notifications', description: 'Lock this device and choose delivery alerts.', status: () => authStore.isBiometricEnabled ? 'Device lock on' : 'Device lock off', icon: 'settings' },
   { section: 'locations', title: 'Locations & saved places', description: 'Manage trusted delivery and drop-off locations.', status: null, icon: 'pin' },
@@ -50,8 +53,8 @@ const accountGroups = computed(() => [
   {
     id: 'profile-verification',
     title: 'Profile & verification',
-    description: 'Your personal details and verification status.',
-    pages: accountPages.value.filter(page => ['profile', 'email', 'phone', 'identity'].includes(page.section)),
+    description: 'Your personal details, permissions, and verification status.',
+    pages: accountPages.value.filter(page => ['profile', 'email', 'phone', 'identity', 'permissions'].includes(page.section)),
   },
   {
     id: 'security-devices',
@@ -180,6 +183,10 @@ async function deactivateAccount() {
 }
 
 function pageNeedsAction(section) {
+  if (section === 'permissions') {
+    return permissionsStore.needsAction;
+  }
+
   const user = authStore.user;
   if (!user) return false;
 
@@ -201,10 +208,19 @@ function groupActionLabel(group) {
   return 'Needs attention';
 }
 
+async function allowMissingPermissions() {
+  await permissionsStore.requestAll();
+  permissionsStore.markInitialPromptHandled();
+  if (permissionsStore.needsAction && permissionsStore.isNative && permissionsStore.missingItems.every(item => item.status === 'denied')) {
+    await permissionsStore.openSettings();
+  }
+}
+
 async function loadProfile() {
   isOffline.value = !navigator.onLine;
   hasError.value = false;
   errorMessage.value = '';
+  permissionsStore.refresh().catch(() => {});
   if (isOffline.value) {
     isLoading.value = false;
     return;
@@ -250,15 +266,24 @@ function updateOnlineStatus() {
   if (!isOffline.value) loadProfile();
 }
 
+function handleVisibilityPermissionsRefresh() {
+  if (document.visibilityState === 'hidden') return;
+  permissionsStore.refresh().catch(() => {});
+}
+
 onMounted(() => {
   window.addEventListener('online', updateOnlineStatus);
   window.addEventListener('offline', updateOnlineStatus);
+  document.addEventListener('visibilitychange', handleVisibilityPermissionsRefresh);
+  window.addEventListener('focus', handleVisibilityPermissionsRefresh);
   loadProfile();
 });
 
 onUnmounted(() => {
   window.removeEventListener('online', updateOnlineStatus);
   window.removeEventListener('offline', updateOnlineStatus);
+  document.removeEventListener('visibilitychange', handleVisibilityPermissionsRefresh);
+  window.removeEventListener('focus', handleVisibilityPermissionsRefresh);
   scrollObserver?.disconnect();
 });
 </script>
@@ -376,6 +401,60 @@ onUnmounted(() => {
           </div>
         </section>
 
+        <section
+          v-if="permissionsStore.needsAction"
+          aria-labelledby="permissions-needs-action-heading"
+          class="overflow-hidden rounded-3xl border border-amber-300 bg-gradient-to-br from-amber-50 via-white to-amber-50/70 p-4 shadow-sm dark:border-amber-800/80 dark:from-amber-950/50 dark:via-slate-900 dark:to-amber-950/30"
+        >
+          <div class="flex items-start gap-3">
+            <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-amber-100 text-amber-800 dark:bg-amber-900/70 dark:text-amber-200" aria-hidden="true">
+              <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v4m0 4h.01M10.3 3.9 1.8 18.6A1.6 1.6 0 0 0 3.2 21h17.6a1.6 1.6 0 0 0 1.4-2.4L13.7 3.9a2 2 0 0 0-3.4 0Z" />
+              </svg>
+            </span>
+            <div class="min-w-0 flex-1">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <h2 id="permissions-needs-action-heading" class="text-sm font-extrabold text-slate-900 dark:text-white">
+                  Device permissions
+                </h2>
+                <span class="inline-flex items-center gap-1 rounded-full bg-amber-200/80 px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wide text-amber-950 dark:bg-amber-900/80 dark:text-amber-100">
+                  Needs action · {{ permissionsStore.missingItems.length }}
+                </span>
+              </div>
+              <p class="mt-1 text-xs leading-relaxed text-slate-600 dark:text-slate-300">
+                Allow camera, notifications, accurate location, and photos so Pikit works smoothly for every pickup, alert, and verification check.
+              </p>
+              <div class="mt-2.5 flex flex-wrap gap-1.5">
+                <span
+                  v-for="item in permissionsStore.missingItems"
+                  :key="item.key"
+                  class="inline-flex items-center gap-1 rounded-full border border-amber-200 bg-white px-2.5 py-1 text-[10px] font-bold text-amber-900 dark:border-amber-800 dark:bg-slate-900 dark:text-amber-200"
+                >
+                  <span class="h-1.5 w-1.5 rounded-full bg-amber-500" aria-hidden="true"></span>
+                  {{ item.shortTitle }}
+                </span>
+              </div>
+              <div class="mt-3.5 flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  class="min-h-10 flex-1 rounded-xl bg-amber-600 px-3.5 py-2 text-xs font-bold text-white shadow-sm transition hover:bg-amber-700 disabled:opacity-60"
+                  :disabled="permissionsStore.isRequesting"
+                  @click="allowMissingPermissions"
+                >
+                  {{ permissionsStore.isRequesting ? 'Requesting...' : 'Allow permissions' }}
+                </button>
+                <button
+                  type="button"
+                  class="min-h-10 rounded-xl border border-amber-300 bg-white px-3.5 py-2 text-xs font-bold text-amber-950 transition hover:bg-amber-50 dark:border-amber-700 dark:bg-slate-900 dark:text-amber-200 dark:hover:bg-amber-950/40"
+                  @click="openSection('permissions')"
+                >
+                  Review
+                </button>
+              </div>
+            </div>
+          </div>
+        </section>
+
         <section data-scroll-reveal class="space-y-3" aria-labelledby="account-settings-heading">
           <div class="px-1">
             <h2 id="account-settings-heading" class="text-sm font-bold text-slate-900 dark:text-slate-100">Manage your account</h2>
@@ -439,7 +518,7 @@ onUnmounted(() => {
                   >{{ page.description }}</span>
                 </span>
                 <span
-                  v-if="page.section && ['profile', 'email', 'phone', 'identity', 'refunds'].includes(page.section) && pageNeedsAction(page.section)"
+                  v-if="page.section && ['profile', 'email', 'phone', 'identity', 'permissions', 'refunds'].includes(page.section) && pageNeedsAction(page.section)"
                   class="status-indicator-dot h-2.5 w-2.5 shrink-0 rounded-full"
                   aria-label="Action needed"
                 ></span>

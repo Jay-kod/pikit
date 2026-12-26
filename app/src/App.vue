@@ -5,6 +5,7 @@
       <router-view />
     </div>
     <ActionNoticeHost />
+    <FirstInstallPermissionsModal v-if="route.name !== 'onboarding'" />
     <Transition name="pikit-splash-fade">
       <SplashIntro v-if="showSplashIntro" />
     </Transition>
@@ -16,17 +17,20 @@ import { onMounted, onUnmounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import AppNavigation from './components/navigation/AppNavigation.vue';
 import ActionNoticeHost from './components/common/ActionNoticeHost.vue';
+import FirstInstallPermissionsModal from './components/common/FirstInstallPermissionsModal.vue';
 import SplashIntro from './components/common/SplashIntro.vue';
 import { reportAppInstallation } from './services/appInstallation';
 import { initializePushNotifications } from './services/pushNotifications';
 import { useAuthStore } from './stores/auth';
 import { useNotificationsStore } from './stores/notifications';
+import { usePermissionsStore } from './stores/permissions';
 import { useThemeStore } from './stores/theme';
 
 const route = useRoute();
 const router = useRouter();
 const authStore = useAuthStore();
 const notificationsStore = useNotificationsStore();
+const permissionsStore = usePermissionsStore();
 const showSplashIntro = ref(true);
 useThemeStore().initialize();
 const editableControlSelector = 'input:not([type="button"]):not([type="submit"]):not([type="reset"]):not([type="checkbox"]):not([type="radio"]):not([type="hidden"]), textarea, select, [contenteditable]:not([contenteditable="false"]), gmp-place-autocomplete';
@@ -145,16 +149,29 @@ function reportInstallation() {
   });
 }
 
+function handleAppVisibilityRefresh() {
+  if (document.visibilityState === 'hidden') return;
+  permissionsStore.refresh().catch(() => {});
+}
+
 onMounted(async () => {
   document.addEventListener('focusin', handleEditableFocus);
   document.addEventListener('focusout', handleEditableBlur);
+  document.addEventListener('visibilitychange', handleAppVisibilityRefresh);
+  window.addEventListener('focus', handleAppVisibilityRefresh);
   window.addEventListener('resize', handleKeyboardViewportResize);
   window.visualViewport?.addEventListener('resize', handleKeyboardViewportResize);
   reportInstallation();
+  permissionsStore.refresh().catch(() => {});
   window.addEventListener('online', reportInstallation);
 
+  const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  const minSplashDelay = reducedMotion
+    ? Promise.resolve()
+    : new Promise((resolve) => window.setTimeout(resolve, 1100));
+
   try {
-    await router.isReady();
+    await Promise.all([router.isReady(), minSplashDelay]);
   } catch (error) {
     console.error('Initial navigation failed while the splash intro was showing.', error);
   }
@@ -165,6 +182,8 @@ onMounted(async () => {
 onUnmounted(() => {
   document.removeEventListener('focusin', handleEditableFocus);
   document.removeEventListener('focusout', handleEditableBlur);
+  document.removeEventListener('visibilitychange', handleAppVisibilityRefresh);
+  window.removeEventListener('focus', handleAppVisibilityRefresh);
   window.removeEventListener('resize', handleKeyboardViewportResize);
   window.visualViewport?.removeEventListener('resize', handleKeyboardViewportResize);
   window.removeEventListener('online', reportInstallation);

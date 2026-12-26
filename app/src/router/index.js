@@ -125,7 +125,7 @@ const router = createRouter({
   routes,
 });
 
-const accountSections = new Set(['profile', 'email', 'phone', 'identity', 'devices', 'locations', 'security', 'refunds']);
+const accountSections = new Set(['profile', 'email', 'phone', 'identity', 'permissions', 'devices', 'locations', 'security', 'refunds']);
 let isAppInitialized = false;
 
 function defaultHomeRoute(authStore) {

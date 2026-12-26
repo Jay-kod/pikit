@@ -7,6 +7,7 @@ import { authService, isPrototypeVerificationSimulationEnabled } from '../servic
 import { enablePushNotifications, getPushNotificationPermission } from '../services/pushNotifications';
 import { useActionNoticesStore } from '../stores/actionNotices';
 import { useAuthStore } from '../stores/auth';
+import { usePermissionsStore } from '../stores/permissions';
 import LocationPicker from '../components/jobs/LocationPicker.vue';
 import LoadingState from '../components/common/LoadingState.vue';
 import EmptyState from '../components/common/EmptyState.vue';
@@ -17,12 +18,14 @@ const route = useRoute();
 const router = useRouter();
 const actionNotices = useActionNoticesStore();
 const authStore = useAuthStore();
+const permissionsStore = usePermissionsStore();
 const isVerificationSimulationEnabled = isPrototypeVerificationSimulationEnabled;
 const sectionTitles = {
   profile: 'Personal details & photo',
   email: 'Email & sign-in',
   phone: 'Phone verification',
   identity: 'Identity verification',
+  permissions: 'App permissions',
   devices: 'Devices & sessions',
   locations: 'Locations & saved places',
   security: 'Security & notifications',
@@ -80,7 +83,7 @@ const formErrorSummary = computed(() => {
 });
 const hasFormErrorDetails = computed(() => formError.value !== formErrorSummary.value);
 
-const canShowOfflineData = computed(() => ['profile', 'email', 'phone', 'security'].includes(section.value) && !!authStore.user);
+const canShowOfflineData = computed(() => ['profile', 'email', 'phone', 'security', 'permissions'].includes(section.value) && (!!authStore.user || section.value === 'permissions'));
 const hasPhone = computed(() => !!authStore.user?.phone);
 const joinedDate = computed(() => {
   const date = authStore.user?.created_at ? new Date(authStore.user.created_at) : null;
@@ -216,8 +219,22 @@ async function loadSection() {
   errorMessage.value = '';
   formError.value = '';
   successMessage.value = '';
+  if (section.value === 'permissions') {
+    isLoading.value = true;
+    try {
+      await permissionsStore.refresh();
+    } finally {
+      isLoading.value = false;
+    }
+    return;
+  }
+
   if (isOffline.value) {
     syncProfile();
+    if (section.value === 'security') {
+      await permissionsStore.refresh();
+      pushPermission.value = await getPushNotificationPermission();
+    }
     isLoading.value = false;
     return;
   }
@@ -228,6 +245,7 @@ async function loadSection() {
       await authStore.fetchUser();
       syncProfile();
       if (section.value === 'security') {
+        await permissionsStore.refresh();
         pushPermission.value = await getPushNotificationPermission();
       }
     } else if (section.value === 'identity') {
@@ -690,19 +708,55 @@ async function enablePushAlerts() {
   try {
     const result = await enablePushNotifications();
     pushPermission.value = result;
+    await permissionsStore.refresh();
     if (result.enabled) {
-      successMessage.value = 'Push alerts are enabled for this device.';
+      successMessage.value = result.mode === 'fcm'
+        ? 'Push alerts are enabled for this device.'
+        : 'Notifications are enabled on this device and ready for the notification bar.';
     } else if (result.permission === 'denied') {
-      formError.value = 'Notifications are blocked for Pikit. Enable them in your Android settings, then try again.';
+      formError.value = 'Notifications are blocked for Pikit. Enable them in Android Settings, then return to Pikit.';
     } else if (!result.supported) {
       formError.value = 'Push alerts are available in the Pikit Android app.';
     } else {
-      formError.value = 'Push alerts were not enabled. Allow notifications and try again.';
+      formError.value = 'Notifications were not enabled. Allow notifications and try again.';
     }
   } catch (error) {
-    formError.value = error.message || 'Could not enable push alerts. Check your connection and try again.';
+    formError.value = error.message || 'Could not enable notification alerts. Please try again.';
   } finally {
     isEnablingPush.value = false;
+  }
+}
+
+async function allowPermissionItem(item) {
+  formError.value = '';
+  successMessage.value = '';
+
+  if (item.status === 'denied' && permissionsStore.isNative) {
+    await permissionsStore.openSettings();
+    return;
+  }
+
+  await permissionsStore.request(item.key);
+  permissionsStore.markInitialPromptHandled();
+
+  if (permissionsStore.statuses[item.key] === 'granted') {
+    successMessage.value = `${item.title} permission allowed.`;
+  } else if (permissionsStore.statuses[item.key] === 'denied' && permissionsStore.isNative) {
+    formError.value = `${item.title} was blocked in Android Settings. Tap "Open Android Settings" to enable it.`;
+  }
+}
+
+async function allowAllPermissions() {
+  formError.value = '';
+  successMessage.value = '';
+
+  await permissionsStore.requestAll();
+  permissionsStore.markInitialPromptHandled();
+
+  if (!permissionsStore.needsAction) {
+    successMessage.value = 'All essential Pikit permissions are enabled.';
+  } else if (permissionsStore.isNative && permissionsStore.missingItems.every(item => item.status === 'denied')) {
+    await permissionsStore.openSettings();
   }
 }
 
@@ -743,15 +797,30 @@ function retry() {
   loadSection();
 }
 
+function handleVisibilityRefresh() {
+  if (document.visibilityState === 'hidden') return;
+  if (section.value === 'permissions' || section.value === 'security') {
+    permissionsStore.refresh().then(async () => {
+      if (section.value === 'security') {
+        pushPermission.value = await getPushNotificationPermission();
+      }
+    }).catch(() => {});
+  }
+}
+
 onMounted(() => {
   window.addEventListener('online', updateOnlineStatus);
   window.addEventListener('offline', updateOnlineStatus);
+  document.addEventListener('visibilitychange', handleVisibilityRefresh);
+  window.addEventListener('focus', handleVisibilityRefresh);
   loadSection();
 });
 
 onUnmounted(() => {
   window.removeEventListener('online', updateOnlineStatus);
   window.removeEventListener('offline', updateOnlineStatus);
+  document.removeEventListener('visibilitychange', handleVisibilityRefresh);
+  window.removeEventListener('focus', handleVisibilityRefresh);
   if (kycProgressInterval) window.clearInterval(kycProgressInterval);
 });
 
@@ -775,7 +844,7 @@ watch(section, () => {
         <button type="button" class="flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-700 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-200" aria-label="Back to account" @click="router.push({ name: 'account' })">
           <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7" /></svg>
         </button>
-        <div class="min-w-0 flex-1"><h1 ref="identityHeading" tabindex="-1" class="text-lg font-bold text-slate-900 dark:text-slate-100">{{ title }}</h1><p class="text-xs text-slate-500 dark:text-slate-400">{{ section === 'identity' ? (authStore.isRider ? 'Verify your government ID for rider clearance.' : 'Verify your government ID to request deliveries.') : 'Manage your Pikit account securely.' }}</p></div>
+        <div class="min-w-0 flex-1"><h1 ref="identityHeading" tabindex="-1" class="text-lg font-bold text-slate-900 dark:text-slate-100">{{ title }}</h1><p class="text-xs text-slate-500 dark:text-slate-400">{{ section === 'identity' ? (authStore.isRider ? 'Verify your government ID for rider clearance.' : 'Verify your government ID to request deliveries.') : section === 'permissions' ? 'Camera, notifications, accurate location, and gallery access.' : 'Manage your Pikit account securely.' }}</p></div>
         <span
           v-if="section === 'profile'"
           class="status-indicator-dot h-3 w-3 shrink-0 rounded-full"
@@ -1170,6 +1239,122 @@ watch(section, () => {
           <EmptyState v-else title="No saved places" description="Your saved address will appear here after you add it." />
         </section>
 
+        <section v-else-if="section === 'permissions'" class="space-y-4">
+          <article
+            class="rounded-2xl border p-5 shadow-sm"
+            :class="permissionsStore.needsAction
+              ? 'border-amber-300 bg-gradient-to-br from-amber-50 via-white to-amber-50/70 dark:border-amber-800/80 dark:from-amber-950/40 dark:via-slate-900 dark:to-amber-950/20'
+              : 'border-emerald-200 bg-gradient-to-br from-emerald-50 via-white to-emerald-50/60 dark:border-emerald-800/70 dark:from-emerald-950/40 dark:via-slate-900 dark:to-emerald-950/20'"
+          >
+            <div class="flex items-start justify-between gap-3">
+              <div>
+                <h2 class="text-sm font-extrabold text-slate-900 dark:text-white">
+                  {{ permissionsStore.needsAction ? 'Permissions needed for Pikit' : 'All permissions ready' }}
+                </h2>
+                <p class="mt-1 text-xs leading-relaxed text-slate-600 dark:text-slate-300">
+                  {{ permissionsStore.needsAction
+                    ? 'Allow every permission below so notifications, camera captures, accurate GPS pickup pins, and uploads work reliably.'
+                    : 'Your device has allowed notifications, camera, accurate location, and gallery access.' }}
+                </p>
+              </div>
+              <span
+                class="shrink-0 rounded-full px-2.5 py-1 text-[10px] font-extrabold uppercase tracking-wide"
+                :class="permissionsStore.needsAction
+                  ? 'bg-amber-200/80 text-amber-950 dark:bg-amber-900/80 dark:text-amber-100'
+                  : 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300'"
+              >
+                {{ permissionsStore.needsAction ? 'Needs action' : 'Complete' }}
+              </span>
+            </div>
+            <button
+              v-if="permissionsStore.needsAction"
+              type="button"
+              class="mt-4 min-h-11 w-full rounded-xl bg-emerald-700 px-4 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-emerald-800 disabled:opacity-60"
+              :disabled="permissionsStore.isRequesting"
+              @click="allowAllPermissions"
+            >
+              {{ permissionsStore.isRequesting ? 'Requesting...' : 'Allow all missing permissions' }}
+            </button>
+          </article>
+
+          <article
+            v-for="item in permissionsStore.items"
+            :key="item.key"
+            class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900"
+          >
+            <div class="flex items-start gap-3">
+              <span
+                class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl"
+                :class="item.status === 'granted'
+                  ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300'
+                  : item.status === 'denied'
+                    ? 'bg-rose-50 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300'
+                    : 'bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300'"
+                aria-hidden="true"
+              >
+                <svg v-if="item.key === 'notifications'" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 17h5l-1.4-1.4A2 2 0 0118 14.2V11a6 6 0 00-4.5-5.8V4a1.5 1.5 0 00-3 0v1.2A6 6 0 006 11v3.2a2 2 0 01-.6 1.4L4 17h5m6 0a3 3 0 01-6 0" /></svg>
+                <svg v-else-if="item.key === 'camera'" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 8a2 2 0 012-2h2l1.5-2h7L17 6h2a2 2 0 012 2v10a2 2 0 01-2 2H5a2 2 0 01-2-2V8z" /><circle cx="12" cy="13" r="3.5" stroke-width="2" /></svg>
+                <svg v-else-if="item.key === 'location'" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 10c0 5-7 11-7 11S5 15 5 10a7 7 0 1114 0z" /><circle cx="12" cy="10" r="2.2" stroke-width="2" /></svg>
+                <svg v-else class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><rect x="3" y="5" width="18" height="14" rx="2" stroke-width="2" /><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="m3 16 5-5 4 4 3-3 6 6" /></svg>
+              </span>
+              <div class="min-w-0 flex-1">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <h3 class="text-sm font-bold text-slate-900 dark:text-slate-100">{{ item.title }}</h3>
+                  <span
+                    class="rounded-full px-2.5 py-0.5 text-[10px] font-bold"
+                    :class="item.status === 'granted'
+                      ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300'
+                      : item.status === 'denied'
+                        ? 'bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-300'
+                        : 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300'"
+                  >
+                    {{
+                      item.status === 'granted'
+                        ? (item.key === 'location' && permissionsStore.locationAccuracy === 'approximate' ? 'Approximate' : 'Allowed')
+                        : item.status === 'denied'
+                          ? 'Blocked in settings'
+                          : 'Needs action'
+                    }}
+                  </span>
+                </div>
+                <p class="mt-1 text-xs leading-relaxed text-slate-600 dark:text-slate-300">
+                  {{ authStore.isRider ? item.riderNote : item.customerNote }}
+                </p>
+                <div class="mt-3 flex flex-wrap items-center gap-2">
+                  <button
+                    v-if="item.status === 'prompt'"
+                    type="button"
+                    class="min-h-10 rounded-xl bg-emerald-700 px-3.5 py-2 text-xs font-bold text-white transition hover:bg-emerald-800 disabled:opacity-60"
+                    :disabled="permissionsStore.isRequesting"
+                    @click="allowPermissionItem(item)"
+                  >
+                    Allow {{ item.shortTitle.toLowerCase() }}
+                  </button>
+                  <button
+                    v-else-if="item.status === 'denied' && permissionsStore.isNative"
+                    type="button"
+                    class="min-h-10 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2 text-xs font-bold text-rose-800 transition hover:bg-rose-100 dark:border-rose-900 dark:bg-rose-950/60 dark:text-rose-200"
+                    @click="permissionsStore.openSettings"
+                  >
+                    Open Android Settings
+                  </button>
+                  <span
+                    v-else-if="item.status === 'granted'"
+                    class="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-700 dark:text-emerald-300"
+                  >
+                    <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="m5 13 4 4L19 7" /></svg>
+                    Active
+                  </span>
+                </div>
+              </div>
+            </div>
+          </article>
+
+          <p v-if="permissionsStore.isNative" class="px-1 text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">
+            Status refreshes automatically whenever you return from Android Settings.
+          </p>
+        </section>
+
         <section v-else-if="section === 'security'" class="space-y-4">
           <article class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900">
             <h2 class="text-sm font-bold text-slate-900 dark:text-slate-100">Lock this device</h2>
@@ -1185,11 +1370,26 @@ watch(section, () => {
           <article class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900">
             <h2 class="text-sm font-bold text-slate-900 dark:text-slate-100">Push alerts</h2>
             <p class="mt-1 text-xs leading-relaxed text-slate-500 dark:text-slate-400">
-              {{ pushPermission.permission === 'granted' ? 'Notifications are allowed on this device.' : 'Get important delivery and account updates on this device.' }}
+              {{ pushPermission.permission === 'granted' ? 'Notifications are allowed on this device and ready for the notification bar.' : 'Get important delivery and account updates on this device.' }}
             </p>
-            <button type="button" class="mt-4 min-h-11 w-full rounded-xl bg-emerald-700 px-4 py-2 text-sm font-bold text-white disabled:opacity-50" :disabled="isOffline || isEnablingPush" @click="enablePushAlerts">
-              {{ isEnablingPush ? 'Enabling…' : pushPermission.permission === 'granted' ? 'Refresh push setup' : 'Enable push alerts' }}
-            </button>
+            <div class="mt-4 flex flex-wrap gap-2">
+              <button
+                type="button"
+                class="min-h-11 flex-1 rounded-xl bg-emerald-700 px-4 py-2 text-sm font-bold text-white disabled:opacity-50"
+                :disabled="isEnablingPush"
+                @click="enablePushAlerts"
+              >
+                {{ isEnablingPush ? 'Checking…' : pushPermission.permission === 'granted' ? 'Notification alerts active' : 'Enable push alerts' }}
+              </button>
+              <button
+                v-if="pushPermission.permission === 'denied' && permissionsStore.isNative"
+                type="button"
+                class="min-h-11 rounded-xl border border-slate-200 px-4 py-2 text-xs font-bold text-slate-700 dark:border-slate-700 dark:text-slate-200"
+                @click="permissionsStore.openSettings"
+              >
+                Open Settings
+              </button>
+            </div>
           </article>
         </section>
 

@@ -1,6 +1,7 @@
 import { Capacitor } from '@capacitor/core';
 import { PushNotifications } from '@capacitor/push-notifications';
 import { api } from './api';
+import { checkDevicePermissions, requestDevicePermission } from './devicePermissions';
 
 const TOKEN_STORAGE_KEY = 'pikit_push_token';
 const REGISTRATION_TIMEOUT_MS = 20000;
@@ -80,45 +81,78 @@ async function registerDevice() {
 
 export async function getPushNotificationPermission() {
   if (!Capacitor.isNativePlatform()) {
-    return { supported: false, permission: 'unsupported' };
+    return { supported: false, permission: 'unsupported', mode: 'unsupported', firebaseConfigured: false };
   }
 
-  const permission = await PushNotifications.checkPermissions();
-  return { supported: true, permission: permission.receive };
+  const devicePerms = await checkDevicePermissions();
+  return {
+    supported: true,
+    permission: devicePerms.notifications,
+    mode: devicePerms.firebaseConfigured ? 'fcm' : 'local',
+    firebaseConfigured: devicePerms.firebaseConfigured,
+  };
 }
 
 export async function initializePushNotifications(handlers = {}) {
   callbacks = handlers;
-  const permission = await getPushNotificationPermission();
+  const status = await getPushNotificationPermission();
 
-  if (!permission.supported || permission.permission !== 'granted') {
-    return permission;
+  if (!status.supported || status.permission !== 'granted') {
+    return status;
+  }
+
+  // Never call Firebase PushNotifications.register() when Firebase is not configured
+  // (missing google-services.json), otherwise Android throws/hangs until notification permission is disabled.
+  if (!status.firebaseConfigured) {
+    return { ...status, enabled: true, registered: false };
   }
 
   await addPushListeners();
   await registerDevice();
 
-  return { ...permission, registered: true };
+  return { ...status, enabled: true, registered: true };
 }
 
 export async function enablePushNotifications() {
   if (!Capacitor.isNativePlatform()) {
-    return { supported: false, enabled: false, permission: 'unsupported' };
+    return { supported: false, enabled: false, permission: 'unsupported', mode: 'unsupported' };
+  }
+
+  let devicePerms = await checkDevicePermissions();
+
+  if (devicePerms.notifications !== 'granted') {
+    devicePerms = await requestDevicePermission('notifications');
+  }
+
+  if (devicePerms.notifications !== 'granted') {
+    return {
+      supported: true,
+      enabled: false,
+      permission: devicePerms.notifications,
+      mode: devicePerms.firebaseConfigured ? 'fcm' : 'local',
+      firebaseConfigured: devicePerms.firebaseConfigured,
+    };
+  }
+
+  if (!devicePerms.firebaseConfigured) {
+    return {
+      supported: true,
+      enabled: true,
+      permission: 'granted',
+      mode: 'local',
+      firebaseConfigured: false,
+    };
   }
 
   await addPushListeners();
-  let permission = await PushNotifications.checkPermissions();
-
-  if (permission.receive !== 'granted') {
-    permission = await PushNotifications.requestPermissions();
-  }
-
-  if (permission.receive !== 'granted') {
-    return { supported: true, enabled: false, permission: permission.receive };
-  }
-
   await registerDevice();
-  return { supported: true, enabled: true, permission: permission.receive };
+  return {
+    supported: true,
+    enabled: true,
+    permission: 'granted',
+    mode: 'fcm',
+    firebaseConfigured: true,
+  };
 }
 
 export async function unregisterPushNotifications() {
@@ -134,10 +168,13 @@ export async function unregisterPushNotifications() {
   }
 
   if (Capacitor.isNativePlatform()) {
-    try {
-      await PushNotifications.unregister();
-    } catch (error) {
-      failure ||= error;
+    const devicePerms = await checkDevicePermissions();
+    if (devicePerms.firebaseConfigured) {
+      try {
+        await PushNotifications.unregister();
+      } catch (error) {
+        failure ||= error;
+      }
     }
   }
 

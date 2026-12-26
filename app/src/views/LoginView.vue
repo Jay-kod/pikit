@@ -1,13 +1,30 @@
 <template>
-  <div class="screen-safe mx-auto flex max-w-md flex-col justify-between bg-gray-50 p-6 text-gray-900 dark:bg-gray-950 dark:text-gray-100">
-    <div class="pt-8">
-      <div class="mb-5 flex items-start justify-between gap-3">
-        <img src="/pikit-mark.svg" alt="Pikit" class="h-14 w-14 rounded-2xl shadow-md shadow-emerald-900/15">
+  <div class="screen-safe mx-auto flex max-w-md flex-col justify-between bg-gradient-to-b from-emerald-50/70 via-slate-50 to-white px-5 py-6 text-gray-900 dark:from-emerald-950/25 dark:via-gray-950 dark:to-gray-950 dark:text-gray-100">
+    <div class="rounded-3xl border border-emerald-100/90 bg-white/95 p-5 shadow-sm backdrop-blur-xs dark:border-emerald-900/50 dark:bg-gray-900/90">
+      <div class="flex items-start justify-between gap-3">
+        <div class="flex items-center gap-3">
+          <img src="/pikit-mark.svg" alt="Pikit" class="h-12 w-12 rounded-2xl shadow-md shadow-emerald-900/15">
+          <div>
+            <span class="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-300">
+              {{
+                mode === 'register'
+                  ? 'New customer'
+                  : mode === 'forgot'
+                    ? 'Account recovery'
+                    : accountType === 'rider'
+                      ? 'Rider portal'
+                      : 'Customer portal'
+              }}
+            </span>
+            <p class="mt-0.5 text-[11px] font-semibold text-gray-500 dark:text-gray-400">Depot-to-door logistics</p>
+          </div>
+        </div>
         <span class="inline-flex items-center rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-[11px] font-bold tracking-wide text-emerald-800 dark:border-emerald-900/70 dark:bg-emerald-950/50 dark:text-emerald-300" aria-label="App version">
           v{{ appVersion }}
         </span>
       </div>
-      <h1 class="text-2xl font-extrabold tracking-tight text-gray-900 dark:text-gray-100">
+
+      <h1 class="mt-4 text-2xl font-extrabold tracking-tight text-gray-900 dark:text-gray-100">
         {{
           mode === 'register'
             ? 'Create your customer account'
@@ -18,7 +35,7 @@
                 : 'Sign in to Pikit'
         }}
       </h1>
-      <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
+      <p class="mt-1 text-xs leading-relaxed text-gray-500 dark:text-gray-400">
         {{
           mode === 'register'
             ? 'Customer registration only. Rider accounts are created by Pikit administrators.'
@@ -31,10 +48,10 @@
       </p>
     </div>
 
-    <div class="my-auto py-6">
+    <div class="my-auto py-5">
       <div
         v-if="mode === 'login'"
-        class="mb-4 grid grid-cols-2 gap-1.5 rounded-2xl border border-gray-200 bg-gray-100 p-1.5 dark:border-gray-800 dark:bg-gray-900"
+        class="mb-4 grid grid-cols-2 gap-1.5 rounded-2xl border border-gray-200 bg-gray-100/90 p-1.5 shadow-inner dark:border-gray-800 dark:bg-gray-900"
         role="tablist"
         aria-label="Sign-in account type"
       >
@@ -43,26 +60,34 @@
           role="tab"
           :aria-selected="accountType === 'customer'"
           :disabled="isLoading"
-          class="min-h-10 rounded-xl px-3 py-2 text-xs font-bold transition"
+          class="flex min-h-11 items-center justify-center gap-2 rounded-xl px-3 py-2 text-xs font-bold transition"
           :class="accountType === 'customer'
-            ? 'bg-white text-emerald-800 shadow-sm dark:bg-gray-800 dark:text-emerald-300'
+            ? 'bg-white text-emerald-800 ring-1 ring-emerald-500/20 shadow-sm dark:bg-gray-800 dark:text-emerald-300'
             : 'text-gray-600 hover:text-gray-900 dark:text-gray-400 dark:hover:text-gray-200'"
           @click="selectAccountType('customer')"
         >
-          Customer
+          <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM5 21a7 7 0 0114 0" />
+          </svg>
+          <span>Customer</span>
         </button>
         <button
           type="button"
           role="tab"
           :aria-selected="accountType === 'rider'"
           :disabled="isLoading"
-          class="min-h-10 rounded-xl px-3 py-2 text-xs font-bold transition"
+          class="flex min-h-11 items-center justify-center gap-2 rounded-xl px-3 py-2 text-xs font-bold transition"
           :class="accountType === 'rider'
-            ? 'bg-white text-emerald-800 shadow-sm dark:bg-gray-800 dark:text-emerald-300'
+            ? 'bg-white text-emerald-800 ring-1 ring-emerald-500/20 shadow-sm dark:bg-gray-800 dark:text-emerald-300'
             : 'text-gray-600 hover:text-gray-900 dark:text-gray-400 dark:hover:text-gray-200'"
           @click="selectAccountType('rider')"
         >
-          Rider
+          <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 7h11v8H3zM14 10h4l3 3v2h-7v-5z" />
+            <circle cx="7.5" cy="17.5" r="1.8" stroke-width="2" />
+            <circle cx="17.5" cy="17.5" r="1.8" stroke-width="2" />
+          </svg>
+          <span>Rider</span>
         </button>
       </div>
       <div v-if="isOffline" class="mb-4 rounded-xl border border-amber-200 bg-amber-50 p-4 text-xs leading-relaxed text-amber-900 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-200" role="status">
@@ -77,15 +102,15 @@
         {{ errorMessage }}
       </div>
 
-      <form novalidate class="space-y-4 rounded-2xl border border-gray-100 bg-white p-5 shadow-sm dark:border-gray-800 dark:bg-gray-900" @submit.prevent="handleEmailSubmit">
+      <form novalidate class="space-y-4 rounded-3xl border border-gray-200/80 bg-white p-5 shadow-md shadow-slate-900/5 dark:border-gray-800 dark:bg-gray-900" @submit.prevent="handleEmailSubmit">
         <label v-if="mode === 'register'" class="block text-xs font-semibold text-gray-700 dark:text-gray-300">
           Full name
-          <input v-model="form.name" type="text" autocomplete="name" required maxlength="255" class="mt-1.5 min-h-12 w-full rounded-xl border border-gray-200 bg-white px-3.5 py-3 text-sm dark:border-gray-700 dark:bg-gray-800">
+          <input v-model="form.name" type="text" autocomplete="name" required maxlength="255" class="mt-1.5 min-h-12 w-full rounded-xl border border-gray-200 bg-white px-3.5 py-3 text-sm transition focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-600/15 dark:border-gray-700 dark:bg-gray-800">
         </label>
 
         <label class="block text-xs font-semibold text-gray-700 dark:text-gray-300">
           Email address
-          <input v-model="form.email" type="email" autocomplete="email" required maxlength="254" class="mt-1.5 min-h-12 w-full rounded-xl border border-gray-200 bg-white px-3.5 py-3 text-sm dark:border-gray-700 dark:bg-gray-800">
+          <input v-model="form.email" type="email" autocomplete="email" required maxlength="254" class="mt-1.5 min-h-12 w-full rounded-xl border border-gray-200 bg-white px-3.5 py-3 text-sm transition focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-600/15 dark:border-gray-700 dark:bg-gray-800">
         </label>
 
         <label v-if="mode !== 'forgot'" class="block text-xs font-semibold text-gray-700 dark:text-gray-300">
