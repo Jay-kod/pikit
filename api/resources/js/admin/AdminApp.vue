@@ -2,6 +2,7 @@
 import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
 import AdminBroadcasts from './AdminBroadcasts.vue';
 import AdminNotifications from './AdminNotifications.vue';
+import AdminSidebar from './AdminSidebar.vue';
 import AppContentEditor from './AppContentEditor.vue';
 import ApiIntegrations from './ApiIntegrations.vue';
 import DeliveryPointsMap from './DeliveryPointsMap.vue';
@@ -24,7 +25,6 @@ const projectIconUrl = ref(root?.dataset.projectIconUrl || '/admin/branding-asse
 const faviconUrl = ref('/admin/branding-assets/favicon');
 const theme = ref(localStorage.getItem('pikit-admin-theme') || 'dark');
 const sidebarOpen = ref(false);
-const sidebarNav = ref(null);
 const loading = ref(false);
 const errorMessage = ref('');
 const successMessage = ref('');
@@ -168,37 +168,37 @@ function mapDistanceKm(first, second) {
 
 const navigation = [
     { group: 'Operations', items: [
-        { id: 'dashboard', label: 'Dashboard', icon: '◷' },
-        { id: 'notifications', label: 'Notifications', icon: '♧' },
-        { id: 'broadcasts', label: 'Broadcasts', icon: '◈' },
-        { id: 'assign-queue', label: 'Unassigned jobs', icon: '⇄' },
-        { id: 'jobs', label: 'Jobs', icon: '▤' },
-        { id: 'riders', label: 'Riders', icon: '♙' },
-        { id: 'disputes', label: 'Disputes', icon: '!' },
+        { id: 'dashboard', label: 'Dashboard', hint: 'Overview metrics & live activity', keywords: 'home overview metrics' },
+        { id: 'notifications', label: 'Notifications', hint: 'Operations alert inbox', keywords: 'alerts inbox' },
+        { id: 'broadcasts', label: 'Broadcasts', hint: 'Send app updates & announcements', keywords: 'apk release announcement' },
+        { id: 'assign-queue', label: 'Unassigned jobs', hint: 'Paid requests awaiting rider dispatch', keywords: 'dispatch queue assign' },
+        { id: 'jobs', label: 'Jobs', hint: 'All deliveries & milestones', keywords: 'orders deliveries parcels' },
+        { id: 'riders', label: 'Riders', hint: 'Rider accounts & duty roster', keywords: 'drivers fleet' },
+        { id: 'disputes', label: 'Disputes', hint: 'Customer issues & resolutions', keywords: 'complaints issues' },
     ] },
     { group: 'Finance', items: [
-        { id: 'payouts', label: 'Payouts', icon: '↗' },
-        { id: 'payments', label: 'Payments', icon: '▣' },
-        { id: 'refunds', label: 'Refunds', icon: '↶' },
+        { id: 'payouts', label: 'Payouts', hint: 'Rider earnings & settlements', keywords: 'earnings transfers' },
+        { id: 'payments', label: 'Payments', hint: 'Paystack transactions & charges', keywords: 'paystack billing' },
+        { id: 'refunds', label: 'Refunds', hint: 'Refund status & bank requests', keywords: 'money back' },
     ] },
     { group: 'People', items: [
-        { id: 'customers', label: 'Customers', icon: '♧' },
-        { id: 'kyc', label: 'ID checks', icon: '▣' },
+        { id: 'customers', label: 'Customers', hint: 'Customer profiles & accounts', keywords: 'users buyers' },
+        { id: 'kyc', label: 'ID checks', hint: 'Customer & rider KYC clearance', keywords: 'verification nin passport clearance' },
     ] },
     { group: 'Configurations', items: [
-        { id: 'webhooks', label: 'Webhook activity', icon: '⌁' },
-        { id: 'depots', label: 'Depots', icon: '⌂' },
-        { id: 'service-areas', label: 'Service areas', icon: '⌖' },
-        { id: 'integrations', label: 'Integrations', icon: '⌁' },
-        { id: 'email-api', label: 'Email API', icon: '✉' },
-        { id: 'pricing', label: 'Pricing', icon: '⚙' },
-        { id: 'branding', label: 'Branding', icon: '✦' },
-        { id: 'app-content', label: 'App content', icon: '▧' },
+        { id: 'webhooks', label: 'Webhook activity', hint: 'Incoming payment webhook logs', keywords: 'paystack events' },
+        { id: 'depots', label: 'Depots', hint: 'Pickup motor parks & hubs', keywords: 'locations stations hubs' },
+        { id: 'service-areas', label: 'Service areas', hint: 'Allowed delivery map zones', keywords: 'zones geofence boundaries' },
+        { id: 'integrations', label: 'Integrations', hint: 'Maps, Sign-In, Paystack & keys', keywords: 'api keys google' },
+        { id: 'email-api', label: 'Email API', hint: 'Brevo SMTP & verification email', keywords: 'brevo otp smtp mail' },
+        { id: 'pricing', label: 'Pricing', hint: 'Base fare, distance & speed rates', keywords: 'fares fees rates' },
+        { id: 'branding', label: 'Branding', hint: 'App icon & favicon assets', keywords: 'logo icon' },
+        { id: 'app-content', label: 'App content', hint: 'Onboarding, FAQs, legal & banners', keywords: 'copy slides terms privacy help' },
     ] },
     { group: 'Administration', items: [
-        { id: 'admins', label: 'Team access', icon: '♢' },
-        { id: 'admin-security', label: 'Security', icon: '⌑' },
-        { id: 'audit-logs', label: 'Audit log', icon: '≡' },
+        { id: 'admins', label: 'Team access', hint: 'Administrator accounts & roles', keywords: 'staff team' },
+        { id: 'admin-security', label: 'Security', hint: '2FA Authenticator & passkeys', keywords: 'totp 2fa auth' },
+        { id: 'audit-logs', label: 'Audit log', hint: 'History of admin changes', keywords: 'trail logs' },
     ] },
 ];
 
@@ -537,28 +537,6 @@ function navigate(section) {
     notificationFilters.page = 1;
     if (!sectionChanged) loadSection();
 }
-
-function revealActiveSidebarLink() {
-    const nav = sidebarNav.value;
-    const activeLink = nav?.querySelector('.admin-nav-link-active');
-    if (!nav || !activeLink) return;
-
-    const navRect = nav.getBoundingClientRect();
-    const linkRect = activeLink.getBoundingClientRect();
-    const topOffset = linkRect.top - navRect.top;
-    const bottomOffset = linkRect.bottom - navRect.bottom;
-    if (topOffset < 0 || bottomOffset > 0) {
-        nav.scrollTo({
-            top: Math.max(0, nav.scrollTop + topOffset - (nav.clientHeight - activeLink.offsetHeight) / 2),
-            behavior: 'smooth',
-        });
-    }
-}
-
-watch([currentSection, sidebarOpen], async () => {
-    await nextTick();
-    requestAnimationFrame(revealActiveSidebarLink);
-}, { flush: 'post' });
 
 function readPageFromLocation() {
     const path = window.location.pathname;
@@ -2231,7 +2209,6 @@ onMounted(() => {
     window.addEventListener('popstate', readPageFromLocation);
     document.addEventListener('visibilitychange', refreshLiveDataWhenVisible);
     document.addEventListener('pointerdown', closeKycStatusDropdownOnOutsidePointer);
-    requestAnimationFrame(revealActiveSidebarLink);
     if (!isLogin.value) {
         refreshLiveDataWhenVisible();
         liveRefreshInterval = window.setInterval(refreshLiveDataWhenVisible, 30000);
@@ -2303,45 +2280,18 @@ onUnmounted(() => {
     </div>
 
     <div v-else class="admin-shell">
-        <aside v-if="sidebarOpen" class="mobile-scrim" @click="sidebarOpen = false"></aside>
-        <aside class="admin-sidebar" :class="{ 'sidebar-mobile-open': sidebarOpen }">
-            <div class="sidebar-brand">
-                <img :src="projectIconUrl" class="brand-mark brand-icon-image" alt="">
-                <span><strong>Pikit</strong><small>ADMIN</small></span>
-                <button type="button" class="mobile-close" @click="sidebarOpen = false">×</button>
-            </div>
-            <div class="workspace-chip"><span class="workspace-pulse"></span><span>Admin workspace</span></div>
-            <nav ref="sidebarNav" class="sidebar-nav admin-scrollbar">
-                <section v-for="group in navigation" :key="group.group" class="nav-group">
-                    <p class="nav-group-label">{{ group.group }}</p>
-                    <button
-                        v-for="item in group.items"
-                        :key="item.id"
-                        type="button"
-                        class="admin-nav-link"
-                        :aria-current="currentSection === item.id || (currentSection === 'rider-create' && item.id === 'riders') ? 'page' : undefined"
-                        :class="{ 'admin-nav-link-active': currentSection === item.id || (currentSection === 'rider-create' && item.id === 'riders') }"
-                        @click="navigate(item.id)"
-                    >
-                        <span class="nav-icon">{{ item.icon }}</span>
-                        <span>{{ item.label }}</span>
-                        <span v-if="item.id === 'assign-queue' && pageData?.metrics?.[3]?.value" class="nav-count">{{ pageData.metrics[3].value }}</span>
-                    </button>
-                </section>
-            </nav>
-            <div class="sidebar-bottom">
-                <div class="sidebar-account-row">
-                    <div class="sidebar-user">
-                        <span class="user-avatar">{{ (user?.name || 'A').slice(0, 1).toUpperCase() }}</span>
-                        <span class="user-label"><strong>{{ user?.name || 'Administrator' }}</strong><small>{{ user?.email }}</small></span>
-                    </div>
-                    <form method="post" action="/admin/logout" class="sidebar-logout-form">
-                        <input type="hidden" name="_token" :value="csrfToken">
-                        <button class="logout-button" type="submit">Sign out</button>
-                    </form>
-                </div>
-            </div>
-        </aside>
+        <AdminSidebar
+            :navigation="navigation"
+            :current-section="currentSection"
+            :sidebar-open="sidebarOpen"
+            :project-icon-url="projectIconUrl"
+            :user="user"
+            :csrf-token="csrfToken"
+            :unread-notification-count="adminNotificationUnreadCount"
+            :unassigned-jobs-count="pageData?.metrics?.[3]?.value ?? null"
+            @navigate="navigate"
+            @close="sidebarOpen = false"
+        />
 
         <div class="admin-main">
             <header class="topbar">
@@ -4125,9 +4075,9 @@ onUnmounted(() => {
 .login-glow-one { top: -25rem; left: -10rem; background: #15c980; }
 .login-glow-two { right: -25rem; bottom: -30rem; background: #197959; }
 .login-header, .login-footer { position: relative; z-index: 1; display: flex; align-items: center; justify-content: space-between; padding: 1.5rem clamp(1.25rem, 5vw, 5rem); }
-.brand-lockup, .sidebar-brand { display: flex; align-items: center; gap: .75rem; color: var(--admin-text); text-decoration: none; }
-.brand-lockup strong, .sidebar-brand strong { display: block; font-size: 1rem; letter-spacing: -.03em; }
-.brand-lockup small, .sidebar-brand small { display: block; margin-top: .12rem; color: var(--admin-muted); font-size: .58rem; font-weight: 800; letter-spacing: .16em; }
+.brand-lockup { display: flex; align-items: center; gap: .75rem; color: var(--admin-text); text-decoration: none; }
+.brand-lockup strong { display: block; font-size: 1rem; letter-spacing: -.03em; }
+.brand-lockup small { display: block; margin-top: .12rem; color: var(--admin-muted); font-size: .58rem; font-weight: 800; letter-spacing: .16em; }
 .brand-mark { display: grid; width: 2.45rem; height: 2.45rem; place-items: center; border-radius: .8rem; background: var(--admin-primary); color: #08251a; font-size: 1.2rem; font-weight: 900; box-shadow: 0 5px 24px color-mix(in srgb, var(--admin-primary) 30%, transparent); }
 :root[data-theme='light'] .brand-mark { color: white; }
 .theme-toggle { background: var(--admin-surface); }
@@ -4155,30 +4105,9 @@ onUnmounted(() => {
 .login-error, .error-banner { display: flex; align-items: center; gap: .7rem; border: 1px solid color-mix(in srgb, var(--admin-danger) 35%, transparent); border-radius: .7rem; background: color-mix(in srgb, var(--admin-danger) 10%, transparent); color: var(--admin-danger); padding: .8rem; font-size: .83rem; }
 .login-footer { color: var(--admin-muted); font-size: .72rem; }
 .admin-layout { min-height: 100vh; }
-.admin-sidebar { position: fixed; z-index: 30; inset: 0 auto 0 0; display: flex; width: 16.25rem; flex-direction: column; border-right: 1px solid var(--admin-border); padding: 1.15rem .85rem .9rem; }
-.sidebar-brand { min-height: 3.2rem; padding: .25rem .4rem .8rem; }
-.mobile-close, .mobile-menu { display: none; }
-.workspace-chip { display: flex; align-items: center; gap: .6rem; margin: .25rem 0 1rem; border: 1px solid var(--admin-border); border-radius: .65rem; background: var(--admin-surface-raised); padding: .58rem .7rem; color: var(--admin-muted); font-size: .72rem; font-weight: 600; }
-.workspace-pulse { width: .42rem; height: .42rem; box-shadow: none; }
-.sidebar-nav { flex: 1; overflow-y: auto; padding-bottom: 1rem; }
-.nav-group { margin: 0 0 .65rem; }
-.nav-group-label { margin: .9rem 0 .4rem .7rem; color: var(--admin-primary-strong); font-size: .66rem; font-weight: 750; letter-spacing: .08em; text-transform: uppercase; }
-.admin-nav-link { position: relative; min-height: 2.45rem; margin: .1rem 0; font-size: .82rem; font-weight: 580; }
-.nav-icon { display: grid; width: 1.65rem; height: 1.65rem; flex: 0 0 auto; place-items: center; border: 1px solid var(--admin-border); border-radius: .48rem; background: var(--admin-surface-raised); color: var(--admin-muted); font-size: .9rem; }
-.admin-nav-link-active .nav-icon { border-color: color-mix(in srgb, var(--admin-primary) 30%, var(--admin-border)); background: color-mix(in srgb, var(--admin-primary) 13%, var(--admin-surface)); color: var(--admin-primary); }
-.nav-count { margin-left: auto; border-radius: 99px; background: color-mix(in srgb, var(--admin-warning) 16%, transparent); color: var(--admin-warning); padding: .1rem .42rem; font-size: .68rem; font-weight: 800; line-height: 1.25; }
-.sidebar-bottom { padding-top: .65rem; }
-.sidebar-account-row { display: flex; min-width: 0; align-items: center; gap: .45rem; border-top: 1px solid var(--admin-border); padding: .8rem .1rem .15rem; }
-.sidebar-user { display: flex; min-width: 0; flex: 1; align-items: center; gap: .5rem; }
+.mobile-menu { display: none; }
 .user-avatar, .topbar-avatar { display: grid; width: 2.1rem; height: 2.1rem; flex: 0 0 auto; place-items: center; border: 1px solid var(--admin-border); border-radius: 50%; background: var(--admin-surface-raised); color: var(--admin-primary); font-size: .8rem; font-weight: 800; }
-.user-label { min-width: 0; flex: 1; }
-.user-label strong, .user-label small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.user-label strong { font-size: .74rem; }
-.user-label small { margin-top: .2rem; color: var(--admin-muted); font-size: .65rem; }
-.sidebar-logout-form { flex: 0 0 auto; margin: 0; }
-.logout-button { min-height: 2.2rem; border: 1px solid var(--admin-border); border-radius: .6rem; background: var(--admin-surface-raised); color: var(--admin-muted); padding: .4rem .55rem; font-size: .7rem; white-space: nowrap; }
-.logout-button:hover { border-color: color-mix(in srgb, var(--admin-danger) 35%, var(--admin-border)); color: var(--admin-danger); }
-.admin-main { min-height: 100vh; margin-left: 16.25rem; }
+.admin-main { min-height: 100vh; margin-left: 17.25rem; }
 .topbar { position: sticky; z-index: 20; top: 0; display: flex; min-height: 4.35rem; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--admin-border); background: color-mix(in srgb, var(--admin-bg) 88%, transparent); padding: .7rem clamp(1rem, 3vw, 2.7rem); backdrop-filter: blur(18px); }
 .topbar-start, .topbar-actions, .breadcrumbs { display: flex; align-items: center; gap: .85rem; }
 .breadcrumbs { color: var(--admin-muted); font-size: .8rem; }
@@ -4528,10 +4457,6 @@ onUnmounted(() => {
     .admin-security-layout { grid-template-columns: 1fr; }
 }
 @media (max-width: 767px) {
-    .admin-sidebar { display: none; }
-    .admin-sidebar.sidebar-mobile-open { z-index: 40; display: flex; }
-    .mobile-scrim { position: fixed; z-index: 35; inset: 0; display: block; background: rgb(0 0 0 / 55%); }
-    .mobile-close { display: block; margin-left: auto; border: 0; background: transparent; color: var(--admin-muted); font-size: 1.4rem; }
     .admin-main { margin-left: 0; }
     .mobile-menu { display: inline-flex; min-height: 2.2rem; padding: .35rem .55rem; }
     .topbar { min-height: 3.8rem; padding: .6rem .8rem; }
