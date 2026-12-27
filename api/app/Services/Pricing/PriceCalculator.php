@@ -59,19 +59,8 @@ class PriceCalculator
             'amount_kobo' => $baseFeeKobo,
         ];
 
-        // 2. Distance fee from distance_bands
-        $distanceBand = DistanceBand::query()
-            ->where('min_km', '<=', $distanceKm)
-            ->where('max_km', '>=', $distanceKm)
-            ->first();
-
-        if (! $distanceBand) {
-            throw ValidationException::withMessages([
-                'distance_km' => ['No delivery price is configured for this route distance. Please contact support.'],
-            ]);
-        }
-
-        $distanceFeeKobo = (int) $distanceBand->fee_kobo;
+        // 2. Distance fee from distance_bands (exact band, gap fallback, or scaled extension above top band)
+        $distanceFeeKobo = $this->resolveDistanceFeeKobo($distanceKm);
         $lines[] = [
             'type' => PriceLineType::DISTANCE->value,
             'label' => 'Distance Fee (' . number_format($distanceKm, 2) . ' km)',
@@ -117,5 +106,47 @@ class PriceCalculator
             'rider_earning_kobo' => $riderEarningKobo,
             'waiting_fee_rule' => $waitingRule,
         ];
+    }
+
+    private function resolveDistanceFeeKobo(float $distanceKm): int
+    {
+        $bands = DistanceBand::query()
+            ->orderBy('min_km')
+            ->orderBy('max_km')
+            ->get();
+
+        if ($bands->isEmpty()) {
+            throw ValidationException::withMessages([
+                'distance_km' => ['No delivery price is configured for this route distance. Please contact support.'],
+            ]);
+        }
+
+        $exactBand = $bands->first(function (DistanceBand $band) use ($distanceKm): bool {
+            return $distanceKm >= (float) $band->min_km && $distanceKm <= (float) $band->max_km;
+        });
+
+        if ($exactBand !== null) {
+            return (int) $exactBand->fee_kobo;
+        }
+
+        $lowest = $bands->first();
+        if ($distanceKm < (float) $lowest->min_km) {
+            return (int) $lowest->fee_kobo;
+        }
+
+        $nextBand = $bands->first(function (DistanceBand $band) use ($distanceKm): bool {
+            return (float) $band->max_km >= $distanceKm;
+        });
+
+        if ($nextBand !== null) {
+            return (int) $nextBand->fee_kobo;
+        }
+
+        $highest = $bands->last();
+        $highestMaxKm = max((float) $highest->max_km, 0.5);
+        $perKmKobo = (int) round(((int) $highest->fee_kobo) / $highestMaxKm);
+        $extraKm = max(0.0, $distanceKm - (float) $highest->max_km);
+
+        return (int) $highest->fee_kobo + (int) round($extraKm * $perKmKobo);
     }
 }

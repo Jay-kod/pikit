@@ -385,7 +385,13 @@ function updateQuote() {
       }
     } catch (error) {
       if (requestId === quoteRequestId) {
-        quoteError.value = error.message || 'Could not calculate a delivery quote.';
+        const validationMessage = error?.errors
+          ? Object.values(error.errors).flat().find(Boolean)
+          : '';
+        const rawMessage = validationMessage || error?.serverMessage || error?.message || '';
+        quoteError.value = String(rawMessage)
+          .replace(/^(GET|POST|PUT|PATCH|DELETE)\s+\S+\s+returned HTTP \d+:\s*/i, '')
+          .trim() || 'Could not calculate a delivery quote right now.';
       }
     } finally {
       if (requestId === quoteRequestId) {
