@@ -121,3 +121,6 @@ app/src/main/res/xml/config.xml
 node_modules/
 dist/
 dist-ssr/
+
+# Local production backups (may contain secrets/DB dumps)
+/backups/
