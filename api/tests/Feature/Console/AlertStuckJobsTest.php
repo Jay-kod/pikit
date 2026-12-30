@@ -48,4 +48,28 @@ class AlertStuckJobsTest extends TestCase
             ->expectsOutput('No stuck jobs detected. All operations normal.')
             ->assertSuccessful();
     }
+
+    public function test_alert_stuck_jobs_does_not_duplicate_unread_alerts_on_repeated_runs(): void
+    {
+        $admin = User::factory()->create(['role' => UserRole::ADMIN]);
+        $customer = User::factory()->create(['role' => UserRole::CUSTOMER]);
+        $rider = User::factory()->create(['role' => UserRole::RIDER]);
+
+        Job::factory()->create([
+            'customer_id' => $customer->id,
+            'rider_id' => $rider->id,
+            'status' => JobStatus::IN_TRANSIT,
+            'updated_at' => now()->subHours(4),
+        ]);
+
+        $this->artisan('jobs:alert-stuck')
+            ->expectsOutputToContain('Total stuck jobs flagged: 1')
+            ->assertSuccessful();
+
+        $this->artisan('jobs:alert-stuck')
+            ->expectsOutputToContain('Total stuck jobs flagged: 1')
+            ->assertSuccessful();
+
+        $this->assertSame(1, $admin->notifications()->count());
+    }
 }

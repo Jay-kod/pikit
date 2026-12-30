@@ -30,7 +30,23 @@ const loading = ref(false);
 const errorMessage = ref('');
 const successMessage = ref('');
 const adminNotificationUnreadCount = ref(null);
+const adminUnassignedJobsCount = ref(null);
 const adminNotificationError = ref('');
+const liveRefreshing = ref(false);
+const lastSyncedAt = ref(null);
+const LIVE_REFRESH_SECTIONS = new Set([
+    'dashboard',
+    'jobs',
+    'assign-queue',
+    'payments',
+    'riders',
+    'disputes',
+    'customers',
+    'kyc',
+    'refunds',
+    'payouts',
+    'webhooks',
+]);
 const pageData = ref(null);
 const dashboardActivity = ref({ data: [], current_page: 1, last_page: 1, per_page: 20, total: 0 });
 const dashboardActivitySearch = ref('');
@@ -554,16 +570,17 @@ function readPageFromLocation() {
 function refreshLiveDataWhenVisible() {
     if (document.hidden || isLogin.value) return;
     refreshAdminUnreadCount();
-    if (currentSection.value === 'dashboard' && pageData.value && !dashboardActivityLoading.value) {
-        loadDashboardActivity(dashboardActivityPage.value);
+    if (modal.value || depotEditor.value || kycReview.value || kycReviewLoading.value || depotMapEditing.value) {
         return;
     }
-    if (currentSection.value === 'notifications' && pageData.value && !loading.value && !notificationsRefreshing.value) {
-        loadNotifications({ silent: true });
+    if (currentSection.value === 'notifications') {
+        if (pageData.value && !loading.value && !notificationsRefreshing.value) {
+            loadNotifications({ silent: true });
+        }
         return;
     }
-    if (currentSection.value === 'customers' && !loading.value) {
-        loadSection();
+    if (LIVE_REFRESH_SECTIONS.has(currentSection.value) && pageData.value && !loading.value && !liveRefreshing.value) {
+        loadSection({ silent: true });
     }
 }
 
@@ -572,6 +589,10 @@ async function refreshAdminUnreadCount() {
     try {
         const response = await requestJson('/admin/api/notifications/unread-count', { cache: 'no-store' });
         adminNotificationUnreadCount.value = Number(response.unread_count) || 0;
+        if (response.unassigned_jobs_count !== undefined && response.unassigned_jobs_count !== null) {
+            adminUnassignedJobsCount.value = Number(response.unassigned_jobs_count) || 0;
+        }
+        lastSyncedAt.value = new Date();
         adminNotificationError.value = '';
     } catch (error) {
         adminNotificationError.value = error.message || 'Notification status is unavailable.';
@@ -596,10 +617,13 @@ async function requestJson(url, options = {}) {
     return payload;
 }
 
-async function loadDashboardActivity(page = 1) {
+async function loadDashboardActivity(page = 1, options = {}) {
     if (isLogin.value) return;
-    dashboardActivityLoading.value = true;
-    dashboardActivityError.value = '';
+    const silent = Boolean(options && typeof options === 'object' && options.silent === true);
+    if (!silent) {
+        dashboardActivityLoading.value = true;
+        dashboardActivityError.value = '';
+    }
     try {
         const params = new URLSearchParams({
             page: String(page),
@@ -607,13 +631,18 @@ async function loadDashboardActivity(page = 1) {
         });
         const search = dashboardActivitySearch.value.trim();
         if (search) params.set('search', search);
-        const response = await requestJson(`/admin/api/dashboard/activity?${params.toString()}`);
+        const response = await requestJson(`/admin/api/dashboard/activity?${params.toString()}`, { cache: 'no-store' });
         dashboardActivity.value = response;
         dashboardActivityPage.value = response.current_page;
+        lastSyncedAt.value = new Date();
     } catch (error) {
-        dashboardActivityError.value = error.message || 'Activity history could not be loaded.';
+        if (!silent) {
+            dashboardActivityError.value = error.message || 'Activity history could not be loaded.';
+        }
     } finally {
-        dashboardActivityLoading.value = false;
+        if (!silent) {
+            dashboardActivityLoading.value = false;
+        }
     }
 }
 
@@ -665,46 +694,63 @@ function updateNotificationFilters(patch) {
     loadNotifications();
 }
 
-async function loadSection() {
-    if (isLogin.value || currentSection.value === 'rider-create') return;
-    loading.value = true;
-    errorMessage.value = '';
+async function loadSection(options = {}) {
+    if (isLogin.value || currentSection.value === 'rider-create') return null;
+    const silent = Boolean(options && typeof options === 'object' && !(options instanceof Event) && options.silent === true);
+    if (silent && (loading.value || liveRefreshing.value)) return null;
+
+    const requestedSection = currentSection.value;
+    if (silent) {
+        liveRefreshing.value = true;
+    } else {
+        loading.value = true;
+        errorMessage.value = '';
+    }
     try {
         let params = new URLSearchParams();
-        if (currentSection.value === 'jobs') {
+        if (requestedSection === 'jobs') {
             if (selectedStatus.value) params.set('status', selectedStatus.value);
             if (selectedDepot.value) params.set('depot_id', selectedDepot.value);
             if (selectedRider.value) params.set('rider_id', selectedRider.value);
             if (selectedCustomer.value) params.set('customer_id', selectedCustomer.value);
             if (startDate.value) params.set('from', startDate.value);
             if (endDate.value) params.set('to', endDate.value);
-        } else if (currentSection.value === 'notifications') {
+        } else if (requestedSection === 'notifications') {
             params = buildNotificationQueryParams();
         }
         const suffix = params.toString() ? `?${params.toString()}` : '';
-        const response = await requestJson(`/admin/api/sections/${encodeURIComponent(currentSection.value)}${suffix}`);
+        const response = await requestJson(`/admin/api/sections/${encodeURIComponent(requestedSection)}${suffix}`, { cache: 'no-store' });
+        if (currentSection.value !== requestedSection) return null;
+
         pageData.value = response;
-        if (currentSection.value === 'dashboard') {
-            await loadDashboardActivity(1);
+        lastSyncedAt.value = new Date();
+        if (requestedSection === 'dashboard') {
+            if (response.metrics?.[3]?.value !== undefined && response.metrics?.[3]?.value !== null) {
+                adminUnassignedJobsCount.value = Number(response.metrics[3].value) || 0;
+            }
+            await loadDashboardActivity(silent ? dashboardActivityPage.value : 1, { silent });
         }
-        if (currentSection.value === 'notifications') {
+        if (requestedSection === 'assign-queue' && Array.isArray(response.rows)) {
+            adminUnassignedJobsCount.value = response.rows.length;
+        }
+        if (requestedSection === 'notifications') {
             adminNotificationUnreadCount.value = Number(response.unread_count) || 0;
             if (response.pagination?.current_page) {
                 notificationFilters.page = response.pagination.current_page;
             }
         }
-        if (['integrations', 'email-api'].includes(currentSection.value)) {
+        if (!silent && ['integrations', 'email-api'].includes(requestedSection)) {
             const credentialResponse = await requestJson('/admin/api/integrations/credentials', { cache: 'no-store' });
             if (!credentialResponse.credentials || typeof credentialResponse.credentials !== 'object') {
                 throw new Error('Saved integration credentials could not be loaded.');
             }
             Object.assign(integrationCredentials, credentialResponse.credentials);
         }
-        if (currentSection.value === 'admin-security') {
-            const totpStatus = await requestJson('/admin/api/admin-security/totp/status');
+        if (!silent && requestedSection === 'admin-security') {
+            const totpStatus = await requestJson('/admin/api/admin-security/totp/status', { cache: 'no-store' });
             totpEnabled.value = totpStatus.enabled;
         }
-        if (currentSection.value === 'branding') {
+        if (!silent && requestedSection === 'branding') {
             const cacheBust = `?v=${Date.now()}`;
             projectIconUrl.value = `${response.project_icon_url}${cacheBust}`;
             faviconUrl.value = `${response.favicon_url}${cacheBust}`;
@@ -713,9 +759,15 @@ async function loadSection() {
         }
         return response;
     } catch (error) {
-        errorMessage.value = error.message || 'Could not load this page. Please try again.';
+        if (!silent) {
+            errorMessage.value = error.message || 'Could not load this page. Please try again.';
+        }
     } finally {
-        loading.value = false;
+        if (silent) {
+            liveRefreshing.value = false;
+        } else {
+            loading.value = false;
+        }
     }
     return null;
 }
@@ -2208,17 +2260,19 @@ watch(() => currentSection.value, (section, previousSection) => {
 onMounted(() => {
     setTheme(theme.value);
     window.addEventListener('popstate', readPageFromLocation);
+    window.addEventListener('focus', refreshLiveDataWhenVisible);
     document.addEventListener('visibilitychange', refreshLiveDataWhenVisible);
     document.addEventListener('pointerdown', closeKycStatusDropdownOnOutsidePointer);
     if (!isLogin.value) {
         refreshLiveDataWhenVisible();
-        liveRefreshInterval = window.setInterval(refreshLiveDataWhenVisible, 30000);
+        liveRefreshInterval = window.setInterval(refreshLiveDataWhenVisible, 15000);
     }
     if (!isLogin.value) loadSection();
 });
 
 onUnmounted(() => {
     window.removeEventListener('popstate', readPageFromLocation);
+    window.removeEventListener('focus', refreshLiveDataWhenVisible);
     document.removeEventListener('visibilitychange', refreshLiveDataWhenVisible);
     document.removeEventListener('pointerdown', closeKycStatusDropdownOnOutsidePointer);
     if (liveRefreshInterval) window.clearInterval(liveRefreshInterval);
@@ -2289,7 +2343,7 @@ onUnmounted(() => {
             :user="user"
             :csrf-token="csrfToken"
             :unread-notification-count="adminNotificationUnreadCount"
-            :unassigned-jobs-count="pageData?.metrics?.[3]?.value ?? null"
+            :unassigned-jobs-count="adminUnassignedJobsCount ?? pageData?.metrics?.[3]?.value ?? null"
             @navigate="navigate"
             @close="sidebarOpen = false"
         />
@@ -2301,7 +2355,7 @@ onUnmounted(() => {
                     <div class="breadcrumbs"><span>Operations</span><span class="crumb-divider">/</span><strong>{{ pageTitle }}</strong></div>
                 </div>
                 <div class="topbar-actions">
-                    <div class="live-status"><span class="online-dot"></span><span>System operational</span></div>
+                    <div class="live-status" :title="lastSyncedAt ? `Live sync active · Last updated ${lastSyncedAt.toLocaleTimeString()}` : 'Live sync active'"><span class="online-dot"></span><span>System operational</span></div>
                     <button
                         type="button"
                         class="icon-button notification-bell-button"

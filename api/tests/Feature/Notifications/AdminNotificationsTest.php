@@ -2,7 +2,9 @@
 
 namespace Tests\Feature\Notifications;
 
+use App\Enums\JobStatus;
 use App\Enums\UserRole;
+use App\Models\Job;
 use App\Models\User;
 use App\Services\NotificationService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -206,5 +208,38 @@ class AdminNotificationsTest extends TestCase
             ->assertForbidden();
         $this->deleteJson('/admin/api/notifications/read')
             ->assertForbidden();
+    }
+
+    public function test_unread_count_endpoint_includes_live_unassigned_paid_jobs_count(): void
+    {
+        $admin = User::factory()->create(['role' => UserRole::ADMIN]);
+        $customer = User::factory()->create(['role' => UserRole::CUSTOMER]);
+        $rider = User::factory()->create(['role' => UserRole::RIDER]);
+
+        $paidUnassigned = Job::factory()->create([
+            'customer_id' => $customer->id,
+            'rider_id' => null,
+            'status' => JobStatus::PAID,
+        ]);
+        Job::factory()->create([
+            'customer_id' => $customer->id,
+            'rider_id' => null,
+            'status' => JobStatus::AWAITING_PAYMENT,
+        ]);
+
+        $this->actingAs($admin)
+            ->getJson('/admin/api/notifications/unread-count')
+            ->assertOk()
+            ->assertJsonPath('unassigned_jobs_count', 1);
+
+        $paidUnassigned->update([
+            'rider_id' => $rider->id,
+            'status' => JobStatus::RIDER_ASSIGNED,
+        ]);
+
+        $this->actingAs($admin)
+            ->getJson('/admin/api/notifications/unread-count')
+            ->assertOk()
+            ->assertJsonPath('unassigned_jobs_count', 0);
     }
 }
