@@ -33,6 +33,8 @@ class PaystackService
     {
         $response = Http::withToken($this->secretKey)
             ->acceptJson()
+            ->connectTimeout(5)
+            ->timeout(15)
             ->post("{$this->baseUrl}/transaction/initialize", [
                 'email' => $this->paymentEmail($customer),
                 'amount' => $job->total_kobo,
@@ -69,6 +71,8 @@ class PaystackService
     {
         $response = Http::withToken($this->secretKey)
             ->acceptJson()
+            ->connectTimeout(5)
+            ->timeout(15)
             ->get("{$this->baseUrl}/transaction/verify/".rawurlencode($reference));
 
         if (! $response->successful() || $response->json('status') !== true) {
@@ -124,6 +128,8 @@ class PaystackService
 
         $response = Http::withToken($this->secretKey)
             ->acceptJson()
+            ->connectTimeout(5)
+            ->timeout(15)
             ->post("{$this->baseUrl}/refund", $payload);
 
         if (! $response->successful() || $response->json('status') !== true) {

@@ -1,5 +1,6 @@
 /.git/
 /.idea/
+/backups/
 /docs/
 /api/vendor/
 /api/node_modules/

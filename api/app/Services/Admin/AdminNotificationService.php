@@ -48,7 +48,7 @@ class AdminNotificationService
 
         $serialized = $admin->notifications()
             ->latest()
-            ->limit(1000)
+            ->limit(300)
             ->get(['id', 'data', 'read_at', 'created_at'])
             ->map(fn (DatabaseNotification $notification): array => $this->serializeNotification($notification))
             ->values();

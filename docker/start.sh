@@ -50,12 +50,6 @@ su -s /bin/sh www-data -c "test -w /var/www/html/storage/app/private"
 sed -ri "s/^Listen [0-9]+/Listen ${PORT}/g" /etc/apache2/ports.conf
 sed -ri "s/<VirtualHost \*:[0-9]+>/<VirtualHost *:${PORT}>/g" /etc/apache2/sites-available/000-default.conf
 
-for module in mpm_event mpm_worker; do
-    if [ -e "/etc/apache2/mods-enabled/${module}.load" ]; then
-        a2dismod "$module"
-    fi
-done
-a2enmod mpm_prefork
 apache2ctl configtest
 
 WORKER_PID=""
@@ -75,7 +69,7 @@ trap cleanup INT TERM
 if [ "$PIKIT_RUN_WORKER" = "true" ]; then
     (
         while true; do
-            su -s /bin/sh www-data -c "php artisan queue:work --sleep=3 --tries=3 --max-time=3600 --memory=128 --timeout=90" || true
+            su -s /bin/sh www-data -c "php artisan queue:work --sleep=1 --tries=3 --backoff=10,30,60 --max-time=3600 --memory=128 --timeout=90" || true
             sleep 2
         done
     ) &

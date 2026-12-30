@@ -2,12 +2,26 @@
 
 namespace App\Models;
 
+use App\Services\AppContentService;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Cache;
 
 class Setting extends Model
 {
     use HasFactory;
+
+    protected static function booted(): void
+    {
+        $flushCache = static function (self $setting): void {
+            if ($setting->key === AppContentService::SETTING_KEY) {
+                Cache::forget(AppContentService::PUBLIC_CACHE_KEY);
+            }
+        };
+
+        static::saved($flushCache);
+        static::deleted($flushCache);
+    }
 
     protected $fillable = [
         'key',

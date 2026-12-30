@@ -473,6 +473,7 @@ class BrevoEmailService
     {
         $pending = Http::acceptJson()
             ->withHeaders(['api-key' => trim((string) $this->credentials->brevoApiKey())])
+            ->connectTimeout(5)
             ->timeout(10);
 
         return $asJson ? $pending->asJson() : $pending;

@@ -10,23 +10,31 @@ use App\Models\Depot;
 use App\Models\SizeTier;
 use App\Models\SpeedTier;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
+use Illuminate\Support\Facades\Cache;
 use Symfony\Component\HttpFoundation\Response;
 
 class ReferenceDataController extends Controller
 {
+    public const CACHE_KEY_DEPOTS = 'pikit:ref:active_depots';
+
+    public const CACHE_KEY_OPTIONS = 'pikit:ref:active_options';
+
     /**
      * Get active pickup depots.
      */
-    public function depots(): AnonymousResourceCollection
+    public function depots(): JsonResponse
     {
-        $depots = Depot::query()
-            ->where('is_active', true)
-            ->orderBy('city')
-            ->orderBy('name')
-            ->get();
+        $depots = Cache::remember(self::CACHE_KEY_DEPOTS, 300, static function () {
+            return Depot::query()
+                ->where('is_active', true)
+                ->orderBy('city')
+                ->orderBy('name')
+                ->get();
+        });
 
-        return DepotResource::collection($depots);
+        return DepotResource::collection($depots)
+            ->response()
+            ->header('Cache-Control', 'public, max-age=60');
     }
 
     /**
@@ -34,12 +42,16 @@ class ReferenceDataController extends Controller
      */
     public function options(): JsonResponse
     {
-        $speedTiers = SpeedTier::query()->where('is_active', true)->get();
-        $sizeTiers = SizeTier::query()->where('is_active', true)->get();
+        $options = Cache::remember(self::CACHE_KEY_OPTIONS, 300, static function (): array {
+            return [
+                'speed_tiers' => SpeedTier::query()->where('is_active', true)->get(),
+                'size_tiers' => SizeTier::query()->where('is_active', true)->get(),
+            ];
+        });
 
         return response()->json([
-            'speed_tiers' => SpeedTierResource::collection($speedTiers),
-            'size_tiers' => SizeTierResource::collection($sizeTiers),
-        ], Response::HTTP_OK);
+            'speed_tiers' => SpeedTierResource::collection($options['speed_tiers']),
+            'size_tiers' => SizeTierResource::collection($options['size_tiers']),
+        ], Response::HTTP_OK)->header('Cache-Control', 'public, max-age=60');
     }
 }

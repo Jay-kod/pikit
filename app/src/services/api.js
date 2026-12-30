@@ -39,14 +39,37 @@ export async function request(endpoint, options = {}) {
     ...(token ? { 'Authorization': `Bearer ${token}` } : {}),
     ...(options.headers || {}),
   };
-  if (!(typeof FormData !== 'undefined' && options.body instanceof FormData) && !headers['Content-Type']) {
+  const isFormData = typeof FormData !== 'undefined' && options.body instanceof FormData;
+  if (!isFormData && !headers['Content-Type']) {
     headers['Content-Type'] = 'application/json';
   }
 
+  const timeoutMs = Number.isFinite(Number(options.timeoutMs))
+    ? Math.max(1000, Number(options.timeoutMs))
+    : (isFormData ? 60000 : 20000);
+  const { timeoutMs: _ignoredTimeoutMs, signal: externalSignal, ...fetchOptions } = options;
+  const controller = new AbortController();
+  let timedOut = false;
+
+  const forwardAbort = () => controller.abort(externalSignal?.reason);
+  if (externalSignal) {
+    if (externalSignal.aborted) {
+      controller.abort(externalSignal.reason);
+    } else {
+      externalSignal.addEventListener('abort', forwardAbort, { once: true });
+    }
+  }
+
+  const timeoutId = globalThis.setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, timeoutMs);
+
   try {
     const response = await fetch(url, {
-      ...options,
+      ...fetchOptions,
       headers,
+      signal: controller.signal,
     });
 
     const data = await response.json().catch(() => null);
@@ -88,6 +111,13 @@ export async function request(endpoint, options = {}) {
       throw err;
     }
 
+    if (timedOut) {
+      throw new ApiError(
+        `${method} ${requestTarget} timed out after ${Math.round(timeoutMs / 1000)}s. Check your internet connection and try again.`,
+        0,
+      );
+    }
+
     const errorName = err instanceof Error ? err.name : 'UnknownError';
     const browserMessage = err instanceof Error && err.message ? err.message : 'Unknown browser error';
     const errorMessage = `${method} ${requestTarget} failed before an HTTP response was received. Browser error: ${errorName}: ${browserMessage}. The API may be unreachable, or the browser may have blocked the request because of CORS or mixed-content rules. Check the API server and browser console.`;
@@ -101,6 +131,11 @@ export async function request(endpoint, options = {}) {
     }
 
     throw new ApiError(errorMessage, 0);
+  } finally {
+    globalThis.clearTimeout(timeoutId);
+    if (externalSignal) {
+      externalSignal.removeEventListener('abort', forwardAbort);
+    }
   }
 }
 

@@ -3,12 +3,15 @@
 namespace App\Services;
 
 use App\Models\Setting;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Storage;
 use JsonException;
 
 class AppContentService
 {
     public const SETTING_KEY = 'app_content_bundle';
+
+    public const PUBLIC_CACHE_KEY = 'pikit:app_content:public';
 
     /**
      * @throws JsonException
@@ -57,6 +60,7 @@ class AppContentService
     {
         $setting->value = json_encode($state, JSON_THROW_ON_ERROR);
         $setting->save();
+        Cache::forget(self::PUBLIC_CACHE_KEY);
     }
 
     public function adminData(): array
@@ -83,30 +87,32 @@ class AppContentService
 
     public function publicData(): array
     {
-        $state = $this->state();
-        $content = $this->visibleContent($state['published']);
-        $assetUrl = fn (?string $assetId): ?string => $assetId
-            ? '/api/v1/app-content/assets/'.$assetId
-            : null;
+        return Cache::remember(self::PUBLIC_CACHE_KEY, 300, function (): array {
+            $state = $this->state();
+            $content = $this->visibleContent($state['published']);
+            $assetUrl = fn (?string $assetId): ?string => $assetId
+                ? '/api/v1/app-content/assets/'.$assetId
+                : null;
 
-        foreach ($content['onboarding']['slides'] as &$slide) {
-            $slide['image_url'] = $assetUrl($slide['image_asset_id'] ?? null);
-        }
-        unset($slide);
+            foreach ($content['onboarding']['slides'] as &$slide) {
+                $slide['image_url'] = $assetUrl($slide['image_asset_id'] ?? null);
+            }
+            unset($slide);
 
-        $announcement = &$content['home']['announcement'];
-        $announcement['image_url'] = $assetUrl($announcement['image_asset_id'] ?? null);
-        unset($announcement);
+            $announcement = &$content['home']['announcement'];
+            $announcement['image_url'] = $assetUrl($announcement['image_asset_id'] ?? null);
+            unset($announcement);
 
-        return [
-            'version' => $state['published_version'],
-            'published_at' => $state['published_at'],
-            'onboarding' => $content['onboarding'],
-            'home' => $content['home'],
-            'help' => $content['help'],
-            'legal' => $content['legal'],
-            'feature_flags' => $content['feature_flags'],
-        ];
+            return [
+                'version' => $state['published_version'],
+                'published_at' => $state['published_at'],
+                'onboarding' => $content['onboarding'],
+                'home' => $content['home'],
+                'help' => $content['help'],
+                'legal' => $content['legal'],
+                'feature_flags' => $content['feature_flags'],
+            ];
+        });
     }
 
     public function notificationTemplate(string $status): ?array

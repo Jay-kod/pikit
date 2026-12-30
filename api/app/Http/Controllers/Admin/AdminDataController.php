@@ -875,6 +875,46 @@ class AdminDataController
 
     private function riders(): array
     {
+        $riders = Rider::query()
+            ->with('user:id,name,email,phone,email_verified_at')
+            ->latest()
+            ->limit(100)
+            ->get();
+
+        $riderUserIds = $riders->pluck('user_id')->filter()->values()->all();
+        $statsByUserId = [];
+
+        if ($riderUserIds !== []) {
+            $failedStatuses = [JobStatus::FAILED_PICKUP->value, JobStatus::FAILED_DELIVERY->value];
+            $completedStatus = JobStatus::COMPLETED->value;
+
+            $aggregates = DB::table('jobs')
+                ->leftJoin('rider_payouts', function ($join): void {
+                    $join->on('rider_payouts.job_id', '=', 'jobs.id')
+                        ->where('rider_payouts.status', '=', 'paid');
+                })
+                ->whereIn('jobs.rider_id', $riderUserIds)
+                ->groupBy('jobs.rider_id')
+                ->selectRaw(
+                    'jobs.rider_id, '
+                    .'COUNT(DISTINCT jobs.id) AS total_jobs, '
+                    .'COUNT(DISTINCT CASE WHEN jobs.status IN (?, ?) THEN jobs.id END) AS failed_jobs, '
+                    .'COUNT(DISTINCT CASE WHEN jobs.status = ? THEN jobs.id END) AS completed_jobs, '
+                    .'COALESCE(SUM(CASE WHEN jobs.status = ? AND rider_payouts.id IS NULL THEN jobs.rider_earning_kobo ELSE 0 END), 0) AS owed_kobo',
+                    [$failedStatuses[0], $failedStatuses[1], $completedStatus, $completedStatus],
+                )
+                ->get();
+
+            foreach ($aggregates as $row) {
+                $statsByUserId[(int) $row->rider_id] = [
+                    'total' => (int) $row->total_jobs,
+                    'failed' => (int) $row->failed_jobs,
+                    'completed' => (int) $row->completed_jobs,
+                    'owed' => (int) $row->owed_kobo,
+                ];
+            }
+        }
+
         return [
             'title' => 'Riders',
             'columns' => [
@@ -891,12 +931,13 @@ class AdminDataController
                 ['key' => 'guarantor_name', 'label' => 'Guarantor'],
                 ['key' => 'guarantor_phone', 'label' => 'Guarantor phone'],
             ],
-            'rows' => Rider::query()
-                ->with('user:id,name,email,phone,email_verified_at')
-                ->latest()
-                ->limit(100)
-                ->get()
-                ->map(fn (Rider $rider): array => $this->serializeRider($rider))
+            'rows' => $riders
+                ->map(fn (Rider $rider): array => $this->serializeRider($rider, $statsByUserId[(int) $rider->user_id] ?? [
+                    'total' => 0,
+                    'failed' => 0,
+                    'completed' => 0,
+                    'owed' => 0,
+                ]))
                 ->values(),
         ];
     }
@@ -1466,14 +1507,24 @@ class AdminDataController
         ];
     }
 
-    private function serializeRider(Rider $rider): array
+    /**
+     * @param  array{total: int, failed: int, completed: int, owed: int}|null  $stats
+     */
+    private function serializeRider(Rider $rider, ?array $stats = null): array
     {
-        $jobs = Job::query()->where('rider_id', $rider->user_id);
-        $total = (clone $jobs)->count();
-        $failed = (clone $jobs)->whereIn('status', [JobStatus::FAILED_PICKUP->value, JobStatus::FAILED_DELIVERY->value])->count();
-        $completed = (clone $jobs)->where('status', JobStatus::COMPLETED->value)->count();
-        $paidPayoutJobIds = RiderPayout::query()->where('status', 'paid')->pluck('job_id');
-        $owed = (clone $jobs)->where('status', JobStatus::COMPLETED->value)->whereNotIn('id', $paidPayoutJobIds)->sum('rider_earning_kobo');
+        if ($stats === null) {
+            $jobs = Job::query()->where('rider_id', $rider->user_id);
+            $total = (clone $jobs)->count();
+            $failed = (clone $jobs)->whereIn('status', [JobStatus::FAILED_PICKUP->value, JobStatus::FAILED_DELIVERY->value])->count();
+            $completed = (clone $jobs)->where('status', JobStatus::COMPLETED->value)->count();
+            $paidPayoutJobIds = RiderPayout::query()->where('status', 'paid')->pluck('job_id');
+            $owed = (int) (clone $jobs)->where('status', JobStatus::COMPLETED->value)->whereNotIn('id', $paidPayoutJobIds)->sum('rider_earning_kobo');
+        } else {
+            $total = $stats['total'];
+            $failed = $stats['failed'];
+            $completed = $stats['completed'];
+            $owed = $stats['owed'];
+        }
 
         return [
             'id' => $rider->id,
