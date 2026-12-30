@@ -50,6 +50,12 @@ su -s /bin/sh www-data -c "test -w /var/www/html/storage/app/private"
 sed -ri "s/^Listen [0-9]+/Listen ${PORT}/g" /etc/apache2/ports.conf
 sed -ri "s/<VirtualHost \*:[0-9]+>/<VirtualHost *:${PORT}>/g" /etc/apache2/sites-available/000-default.conf
 
+for module in mpm_event mpm_worker; do
+    if [ -e "/etc/apache2/mods-enabled/${module}.load" ]; then
+        a2dismod "$module"
+    fi
+done
+a2enmod mpm_prefork
 apache2ctl configtest
 
 WORKER_PID=""
