@@ -539,33 +539,33 @@ onUnmounted(() => {
           </div>
           <button
             type="button"
-            class="flex min-h-14 w-full items-center gap-3 rounded-2xl border border-slate-200 bg-white px-4 py-3 text-left transition hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 dark:border-slate-800 dark:bg-slate-900 dark:hover:bg-slate-800"
+            class="flex min-h-14 w-full items-center gap-3 rounded-2xl border border-red-200 bg-white px-4 py-3 text-left shadow-sm transition hover:bg-red-50/70 active:scale-[0.99] focus:outline-none focus-visible:ring-2 focus-visible:ring-red-500 dark:border-red-900/60 dark:bg-slate-900 dark:hover:bg-red-950/30"
             @click="signOut"
           >
-            <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-200" aria-hidden="true">
+            <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-red-50 text-red-600 dark:bg-red-950/60 dark:text-red-400" aria-hidden="true">
               <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 16l4-4m0 0-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" /></svg>
             </span>
             <span class="min-w-0 flex-1">
-              <span class="block text-sm font-semibold text-slate-800 dark:text-slate-100">Sign out</span>
-              <span class="mt-0.5 block text-xs text-slate-500 dark:text-slate-400">Sign out of this account on this device.</span>
+              <span class="block text-sm font-bold text-red-600 dark:text-red-400">Sign out</span>
+              <span class="mt-0.5 block text-xs text-red-600/80 dark:text-red-400/80">Sign out of this account on this device.</span>
             </span>
-            <svg class="h-4 w-4 shrink-0 text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="m9 18 6-6-6-6" /></svg>
+            <svg class="h-4 w-4 shrink-0 text-red-500/80 dark:text-red-400/80" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="m9 18 6-6-6-6" /></svg>
           </button>
         </section>
 
-        <section v-if="!authStore.isRider && authStore.user.role === 'customer'" data-scroll-reveal class="space-y-2 rounded-2xl border border-rose-100 bg-rose-50/50 p-4 dark:border-rose-900/60 dark:bg-rose-950/20" aria-labelledby="account-deactivation-heading">
-          <h2 id="account-deactivation-heading" class="text-sm font-bold text-rose-900 dark:text-rose-200">Deactivate account</h2>
+        <section v-if="!authStore.isRider && authStore.user.role === 'customer'" data-scroll-reveal class="space-y-2 rounded-2xl border border-red-200/80 bg-red-50/40 p-4 dark:border-red-900/60 dark:bg-red-950/20" aria-labelledby="account-deactivation-heading">
+          <h2 id="account-deactivation-heading" class="text-sm font-bold text-red-700 dark:text-red-300">Deactivate account</h2>
           <button
             type="button"
-            class="flex min-h-12 w-full items-center gap-3 rounded-xl border border-rose-200 bg-white px-3 py-2.5 text-left transition hover:bg-rose-50 disabled:cursor-not-allowed disabled:opacity-60 dark:border-rose-900 dark:bg-slate-900 dark:hover:bg-rose-950/40"
+            class="flex min-h-12 w-full items-center gap-3 rounded-xl bg-red-600 px-3.5 py-2.5 text-left text-white shadow-sm transition hover:bg-red-700 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-60 dark:bg-red-600 dark:hover:bg-red-500"
             :disabled="isOffline || isDeactivating"
             @click="deactivateAccount"
           >
-            <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-rose-50 text-rose-700 dark:bg-rose-950 dark:text-rose-300" aria-hidden="true">
+            <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white/15 text-white" aria-hidden="true">
               <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 7h16M10 11v6m4-6v6M5 7l1 13h12l1-13M9 7V4h6v3" /></svg>
             </span>
             <span class="min-w-0 flex-1">
-              <span class="block text-sm font-semibold text-rose-800 dark:text-rose-200">{{ isDeactivating ? 'Deactivating…' : 'Deactivate account' }}</span>
+              <span class="block text-sm font-bold text-white">{{ isDeactivating ? 'Deactivating…' : 'Deactivate account' }}</span>
             </span>
           </button>
         </section>

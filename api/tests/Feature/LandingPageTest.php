@@ -11,7 +11,7 @@ class LandingPageTest extends TestCase
     {
         $this->get('/')
             ->assertOk()
-            ->assertSee('Download current version 1.0.15')
+            ->assertSee('Download current version 1.0.16')
             ->assertSee('/downloads/pikit-v', false)
             ->assertDontSee('Admin dashboard');
     }
@@ -28,21 +28,21 @@ class LandingPageTest extends TestCase
             $backups[] = [$existing, $backup];
         }
 
-        $versionedPath = $downloadsDir.DIRECTORY_SEPARATOR.'pikit-v1.0.15.apk';
+        $versionedPath = $downloadsDir.DIRECTORY_SEPARATOR.'pikit-v1.0.16.apk';
         File::put($versionedPath, 'test-apk');
 
         try {
-            $this->get('/downloads/pikit-v1.0.15.apk')
+            $this->get('/downloads/pikit-v1.0.16.apk')
                 ->assertOk()
-                ->assertDownload('pikit-v1.0.15.apk');
+                ->assertDownload('pikit-v1.0.16.apk');
 
             $this->get('/downloads/pikit.apk')
                 ->assertOk()
-                ->assertDownload('pikit-v1.0.15.apk');
+                ->assertDownload('pikit-v1.0.16.apk');
 
             $this->get('/downloads/pikit-p2.apk')
                 ->assertOk()
-                ->assertDownload('pikit-v1.0.15.apk');
+                ->assertDownload('pikit-v1.0.16.apk');
         } finally {
             File::delete($versionedPath);
             foreach ($backups as [$original, $backup]) {

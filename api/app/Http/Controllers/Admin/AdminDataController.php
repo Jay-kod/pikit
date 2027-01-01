@@ -1459,7 +1459,7 @@ class AdminDataController
             'audience_counts' => $service->audienceCounts(),
             'defaults' => [
                 'app_version' => $this->resolveCurrentAppVersion(),
-                'download_url' => url(AndroidApkRelease::resolve()['url_path'] ?? '/downloads/pikit-v1.0.15.apk'),
+                'download_url' => url(AndroidApkRelease::resolve()['url_path'] ?? '/downloads/pikit-v1.0.16.apk'),
             ],
             'rows' => $rows,
         ];

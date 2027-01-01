@@ -6,6 +6,14 @@ import { api } from './api';
 const SERVER_KEY = 'com.raven.pikit';
 let googleInitializationPromise = null;
 
+function normalizeBiometricRole(role) {
+  return role === 'rider' ? 'rider' : 'customer';
+}
+
+function biometricServerKey(role = null) {
+  return role ? `${SERVER_KEY}.${normalizeBiometricRole(role)}` : SERVER_KEY;
+}
+
 export const isLocalTestLoginEnabled =
   import.meta.env.DEV || import.meta.env.MODE === 'android-local';
 
@@ -183,13 +191,24 @@ export const authService = {
   /**
    * Authenticate with fingerprint/biometrics
    */
-  async promptBiometricUnlock() {
+  async promptBiometricUnlock(role = null) {
     if (!Capacitor.isNativePlatform()) return true;
+
+    const title = role === 'rider'
+      ? 'Rider Fingerprint Unlock'
+      : role === 'customer'
+        ? 'Customer Fingerprint Unlock'
+        : 'Biometric Unlock';
+    const subtitle = role === 'rider'
+      ? 'Verify to open your Rider portal'
+      : role === 'customer'
+        ? 'Verify to sign in to Pikit'
+        : 'Unlock with your fingerprint';
 
     await NativeBiometric.verifyIdentity({
       reason: 'Confirm your fingerprint to unlock Pikit',
-      title: 'Biometric Unlock',
-      subtitle: 'Unlock with your fingerprint',
+      title,
+      subtitle,
       description: 'Touch the fingerprint sensor to continue',
     });
 
@@ -197,13 +216,14 @@ export const authService = {
   },
 
   /**
-   * Store token securely in Keystore/Keychain
+   * Store token securely in Keystore/Keychain scoped by role
    */
-  async saveSecureToken(token) {
+  async saveSecureToken(token, role = 'customer') {
     if (Capacitor.isNativePlatform()) {
+      const normalizedRole = normalizeBiometricRole(role);
       await NativeBiometric.setCredentials({
-        server: SERVER_KEY,
-        username: 'pikit_auth_token',
+        server: biometricServerKey(normalizedRole),
+        username: `pikit_auth_${normalizedRole}`,
         password: token,
       });
     }
@@ -212,29 +232,42 @@ export const authService = {
   /**
    * Retrieve token securely from Keystore/Keychain
    */
-  async getSecureToken() {
+  async getSecureToken(role = null) {
     if (!Capacitor.isNativePlatform()) return null;
-    try {
-      const credentials = await NativeBiometric.getCredentials({
-        server: SERVER_KEY,
-      });
-      return credentials?.password || null;
-    } catch {
-      return null;
+
+    const candidates = role
+      ? [biometricServerKey(role), SERVER_KEY]
+      : [SERVER_KEY, biometricServerKey('customer'), biometricServerKey('rider')];
+
+    for (const server of candidates) {
+      try {
+        const credentials = await NativeBiometric.getCredentials({ server });
+        if (credentials?.password) {
+          return credentials.password;
+        }
+      } catch {
+        // Ignore missing Keystore slots and try next candidate
+      }
     }
+
+    return null;
   },
 
   /**
    * Delete token from Keystore/Keychain
    */
-  async clearSecureToken() {
-    if (Capacitor.isNativePlatform()) {
+  async clearSecureToken(role = null) {
+    if (!Capacitor.isNativePlatform()) return;
+
+    const targets = role
+      ? [biometricServerKey(role)]
+      : [biometricServerKey('customer'), biometricServerKey('rider'), SERVER_KEY];
+
+    for (const server of targets) {
       try {
-        await NativeBiometric.deleteCredentials({
-          server: SERVER_KEY,
-        });
-      } catch (e) {
-        console.warn('Failed to delete biometric credentials', e);
+        await NativeBiometric.deleteCredentials({ server });
+      } catch {
+        // Ignore absent credentials for a role slot
       }
     }
   },

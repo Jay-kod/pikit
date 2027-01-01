@@ -125,7 +125,7 @@ onUnmounted(() => {
 
 <template>
   <header class="sticky top-0 z-30 border-b border-emerald-100 bg-emerald-50 shadow-md shadow-emerald-950/10 dark:border-emerald-900 dark:bg-emerald-950 dark:shadow-black/30">
-    <div class="mx-auto flex min-h-16 max-w-lg items-center gap-2 px-3 sm:justify-between sm:px-4">
+    <div class="app-shell-header-content mx-auto flex min-h-16 max-w-lg items-center gap-2 px-3 sm:justify-between sm:px-4">
       <div class="flex min-w-0 flex-1 items-center gap-2.5 sm:gap-3">
         <img src="/pikit-mark.svg" alt="" class="h-10 w-10 shrink-0">
         <div class="min-w-0">
@@ -173,7 +173,7 @@ onUnmounted(() => {
         </button>
       </div>
     </div>
-    <p v-if="themeError || themeStore.storageError" class="mx-auto max-w-lg px-4 pb-2 text-xs font-medium text-rose-700 dark:text-rose-300" role="alert">
+    <p v-if="themeError || themeStore.storageError" class="app-shell-header-notice mx-auto max-w-lg px-4 pb-2 text-xs font-medium text-rose-700 dark:text-rose-300" role="alert">
       {{ themeError || themeStore.storageError }}
     </p>
   </header>
@@ -260,7 +260,7 @@ onUnmounted(() => {
         @click="openPage('create-job')"
       >
         <span class="-mt-5 flex h-11 w-11 items-center justify-center rounded-full bg-emerald-700 text-white shadow-lg ring-4 ring-white dark:ring-slate-900">
-          <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
+          <svg class="footer-plus-pulse h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M12 5v14m-7-7h14" />
           </svg>
         </span>
@@ -289,3 +289,28 @@ onUnmounted(() => {
   </nav>
 
 </template>
+
+<style scoped>
+.footer-plus-pulse {
+  animation: footer-plus-blink-scale 1.6s ease-in-out infinite;
+  transform-origin: center;
+  will-change: transform, opacity;
+}
+
+@keyframes footer-plus-blink-scale {
+  0%, 100% {
+    transform: scale(0.86);
+    opacity: 0.78;
+  }
+  50% {
+    transform: scale(1.24);
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .footer-plus-pulse {
+    animation: none;
+  }
+}
+</style>

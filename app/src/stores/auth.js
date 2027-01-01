@@ -6,6 +6,7 @@ import { authService } from '../services/auth';
 import { unregisterPushNotifications } from '../services/pushNotifications';
 
 const PENDING_VERIFICATION_KEY = 'pikit_pending_email_verification';
+const BIOMETRIC_ROLES_KEY = 'pikit_biometric_roles';
 
 function readPendingVerification() {
   try {
@@ -16,11 +17,39 @@ function readPendingVerification() {
   }
 }
 
+function readBiometricRoles() {
+  try {
+    const raw = localStorage.getItem(BIOMETRIC_ROLES_KEY);
+    const parsed = raw ? JSON.parse(raw) : null;
+    return {
+      customer: Boolean(parsed?.customer),
+      rider: Boolean(parsed?.rider),
+    };
+  } catch {
+    return { customer: false, rider: false };
+  }
+}
+
+function resolveUserRole(userData) {
+  return (
+    userData?.role === 'rider'
+    || Boolean(userData?.is_rider)
+    || Boolean(userData?.has_rider_profile)
+  )
+    ? 'rider'
+    : 'customer';
+}
+
 export const useAuthStore = defineStore('auth', () => {
   const token = ref(localStorage.getItem('pikit_token') || sessionStorage.getItem('pikit_token') || null);
   const user = ref(null);
   const pendingEmailVerification = ref(readPendingVerification());
-  const isBiometricEnabled = ref(localStorage.getItem('pikit_biometric') === 'true');
+  const biometricRoles = ref(readBiometricRoles());
+  const isBiometricEnabled = ref(
+    localStorage.getItem('pikit_biometric') === 'true'
+    || biometricRoles.value.customer
+    || biometricRoles.value.rider
+  );
   const hasSeenOnboarding = ref(localStorage.getItem('pikit_onboarding_seen') === 'true');
   const isBiometricPromptCompleted = ref(localStorage.getItem('pikit_biometric_asked') === 'true');
 
@@ -35,7 +64,19 @@ export const useAuthStore = defineStore('auth', () => {
   const isAdmin = computed(() => user.value?.role === 'admin');
   const canUseBiometricUnlock = computed(() => Capacitor.isNativePlatform() && isBiometricEnabled.value);
 
-  function setToken(newToken, rememberMe = false) {
+  function persistBiometricRoles(nextRoles) {
+    const normalized = {
+      customer: Boolean(nextRoles?.customer),
+      rider: Boolean(nextRoles?.rider),
+    };
+    biometricRoles.value = normalized;
+    localStorage.setItem(BIOMETRIC_ROLES_KEY, JSON.stringify(normalized));
+    const anyEnabled = normalized.customer || normalized.rider;
+    isBiometricEnabled.value = anyEnabled;
+    localStorage.setItem('pikit_biometric', anyEnabled ? 'true' : 'false');
+  }
+
+  function setToken(newToken, rememberMe = false, roleHint = null) {
     token.value = newToken;
     localStorage.removeItem('pikit_token');
     sessionStorage.removeItem('pikit_token');
@@ -44,14 +85,25 @@ export const useAuthStore = defineStore('auth', () => {
       const storage = rememberMe ? localStorage : sessionStorage;
       storage.setItem('pikit_token', newToken);
 
-      if (Capacitor.isNativePlatform() && isBiometricEnabled.value) {
-        authService.saveSecureToken(newToken).catch(() => {});
+      const resolvedRole = roleHint || (user.value ? resolveUserRole(user.value) : null);
+      if (Capacitor.isNativePlatform() && resolvedRole && (biometricRoles.value[resolvedRole] || isBiometricEnabled.value)) {
+        authService.saveSecureToken(newToken, resolvedRole).catch(() => {});
+        persistBiometricRoles({ ...biometricRoles.value, [resolvedRole]: true });
       }
     }
   }
 
   function setUser(userData) {
     user.value = userData;
+    if (userData && token.value && Capacitor.isNativePlatform()) {
+      const role = resolveUserRole(userData);
+      if (biometricRoles.value[role] || isBiometricEnabled.value) {
+        authService.saveSecureToken(token.value, role).catch(() => {});
+        if (!biometricRoles.value[role]) {
+          persistBiometricRoles({ ...biometricRoles.value, [role]: true });
+        }
+      }
+    }
   }
 
   function setPendingEmailVerification(challenge) {
@@ -75,20 +127,50 @@ export const useAuthStore = defineStore('auth', () => {
   function setBiometricAsked(enabled = false) {
     isBiometricPromptCompleted.value = true;
     localStorage.setItem('pikit_biometric_asked', 'true');
-    isBiometricEnabled.value = enabled;
-    localStorage.setItem('pikit_biometric', enabled ? 'true' : 'false');
+    const currentRole = user.value ? resolveUserRole(user.value) : null;
+    if (currentRole) {
+      persistBiometricRoles({ ...biometricRoles.value, [currentRole]: Boolean(enabled) });
+    } else {
+      isBiometricEnabled.value = Boolean(enabled);
+      localStorage.setItem('pikit_biometric', enabled ? 'true' : 'false');
+    }
+  }
+
+  function hasBiometricForRole(role) {
+    if (!Capacitor.isNativePlatform()) return false;
+    const normalized = role === 'rider' ? 'rider' : 'customer';
+    if (biometricRoles.value[normalized]) return true;
+    return isBiometricEnabled.value && !biometricRoles.value.customer && !biometricRoles.value.rider;
+  }
+
+  function resolveBiometricUnlockRole(preferredRole = null) {
+    if (!Capacitor.isNativePlatform()) return null;
+    if (preferredRole && biometricRoles.value[preferredRole]) {
+      return preferredRole;
+    }
+    const opposite = preferredRole === 'rider' ? 'customer' : 'rider';
+    if (biometricRoles.value[opposite]) {
+      return opposite;
+    }
+    if (isBiometricEnabled.value) {
+      return preferredRole === 'rider' ? 'rider' : 'customer';
+    }
+    return null;
   }
 
   async function enableBiometricLock() {
+    const targetRole = resolveUserRole(user.value);
     const isAvailable = await authService.checkBiometricsAvailable();
     if (isAvailable) {
-      await authService.promptBiometricUnlock();
+      await authService.promptBiometricUnlock(targetRole);
       if (token.value) {
-        await authService.saveSecureToken(token.value);
+        await authService.saveSecureToken(token.value, targetRole);
         localStorage.removeItem('pikit_token');
         sessionStorage.setItem('pikit_token', token.value);
       }
-      setBiometricAsked(true);
+      persistBiometricRoles({ ...biometricRoles.value, [targetRole]: true });
+      isBiometricPromptCompleted.value = true;
+      localStorage.setItem('pikit_biometric_asked', 'true');
       return true;
     }
 
@@ -101,33 +183,69 @@ export const useAuthStore = defineStore('auth', () => {
   }
 
   async function disableBiometricLock() {
-    setBiometricAsked(false);
-    await authService.clearSecureToken();
+    const targetRole = user.value ? resolveUserRole(user.value) : null;
+    await authService.clearSecureToken(targetRole);
+    if (targetRole) {
+      persistBiometricRoles({ ...biometricRoles.value, [targetRole]: false });
+    } else {
+      persistBiometricRoles({ customer: false, rider: false });
+    }
+    isBiometricPromptCompleted.value = true;
+    localStorage.setItem('pikit_biometric_asked', 'true');
     if (token.value) {
       localStorage.setItem('pikit_token', token.value);
     }
   }
 
-  async function restoreBiometricSession() {
-    if (!Capacitor.isNativePlatform() || !isBiometricEnabled.value) {
-      throw new Error('Fingerprint unlock is not enabled on this device.');
+  async function restoreBiometricSession(preferredRole = null) {
+    if (!Capacitor.isNativePlatform()) {
+      throw new Error('Fingerprint unlock is only available in the Pikit mobile app.');
     }
-    await authService.promptBiometricUnlock();
-    const stored = await authService.getSecureToken();
+
+    const targetRole = resolveBiometricUnlockRole(preferredRole);
+    if (!targetRole) {
+      throw new Error('No fingerprint sign-in saved yet. Sign in once and enable Device Lock in Account → Security.');
+    }
+
+    await authService.promptBiometricUnlock(targetRole);
+    const stored = await authService.getSecureToken(targetRole);
     if (!stored) {
-      throw new Error('No saved fingerprint session found. Please sign in with your email or Google account.');
+      persistBiometricRoles({ ...biometricRoles.value, [targetRole]: false });
+      throw new Error('Your saved fingerprint session expired. Please sign in with email or Google.');
     }
+
     token.value = stored;
     localStorage.removeItem('pikit_token');
     sessionStorage.setItem('pikit_token', stored);
-    return true;
+    await fetchUser();
+
+    const actualRole = resolveUserRole(user.value);
+    if (actualRole !== targetRole || !biometricRoles.value[actualRole]) {
+      await authService.saveSecureToken(stored, actualRole).catch(() => {});
+      persistBiometricRoles({
+        ...biometricRoles.value,
+        [targetRole]: targetRole === actualRole ? true : biometricRoles.value[targetRole],
+        [actualRole]: true,
+      });
+    }
+
+    return {
+      role: actualRole,
+      switchedRole: Boolean(preferredRole && actualRole !== preferredRole),
+    };
   }
 
   async function lockSessionForTimeout() {
+    const currentRole = user.value ? resolveUserRole(user.value) : null;
     clearPendingEmailVerification();
     setToken(null);
     setUser(null);
-    await authService.clearSecureToken();
+    await authService.clearSecureToken(currentRole);
+    if (currentRole) {
+      persistBiometricRoles({ ...biometricRoles.value, [currentRole]: false });
+    } else {
+      persistBiometricRoles({ customer: false, rider: false });
+    }
   }
 
   async function fetchUser() {
@@ -254,16 +372,23 @@ export const useAuthStore = defineStore('auth', () => {
   }
 
   async function clearLocalAuth() {
+    const currentRole = user.value ? resolveUserRole(user.value) : null;
     clearPendingEmailVerification();
     setToken(null);
     setUser(null);
-    await authService.clearSecureToken();
+    await authService.clearSecureToken(currentRole);
+    if (currentRole) {
+      persistBiometricRoles({ ...biometricRoles.value, [currentRole]: false });
+    } else {
+      persistBiometricRoles({ customer: false, rider: false });
+    }
   }
 
   return {
     token,
     user,
     pendingEmailVerification,
+    biometricRoles,
     isBiometricEnabled,
     hasSeenOnboarding,
     isBiometricPromptCompleted,
@@ -273,6 +398,8 @@ export const useAuthStore = defineStore('auth', () => {
     riderStatus,
     isAdmin,
     canUseBiometricUnlock,
+    hasBiometricForRole,
+    resolveBiometricUnlockRole,
     setToken,
     setUser,
     setPendingEmailVerification,

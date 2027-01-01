@@ -146,49 +146,49 @@ onBeforeUnmount(() => {
     </div>
   </Transition>
 
-  <div class="pointer-events-none fixed inset-x-0 top-[calc(env(safe-area-inset-top)+0.75rem)] z-[120] mx-auto max-h-[calc(100dvh-5rem)] w-full max-w-lg overflow-y-auto px-4">
-    <TransitionGroup name="action-toast" tag="div" class="flex flex-col gap-3">
+  <div class="pointer-events-none fixed inset-x-0 top-[calc(env(safe-area-inset-top)+0.75rem)] z-[120] mx-auto max-h-[calc(100dvh-5rem)] w-full max-w-lg overflow-y-auto px-3">
+    <TransitionGroup name="action-toast" tag="div" class="relative flex flex-col items-end gap-2">
       <article
         v-for="notice in toastNotices"
         :key="notice.id"
         :role="notice.status === 'failure' ? 'alert' : 'status'"
         :aria-live="notice.status === 'failure' ? 'assertive' : 'polite'"
         aria-atomic="true"
-        class="pointer-events-auto relative overflow-hidden rounded-2xl border p-4 shadow-xl backdrop-blur"
+        class="pointer-events-auto relative w-fit max-w-[min(21rem,calc(100vw-1.5rem))] overflow-hidden rounded-2xl border px-3 py-2.5 shadow-xl backdrop-blur-md"
         :class="cardClasses(notice.status)"
       >
-        <div class="flex items-start gap-3">
-          <span class="grid h-9 w-9 shrink-0 place-items-center rounded-xl" :class="iconClasses(notice.status)" aria-hidden="true">
-            <svg v-if="notice.status === 'running'" class="h-5 w-5 animate-spin" viewBox="0 0 24 24" fill="none"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4" /><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 0 1 8-8V0C5.4 0 0 5.4 0 12h4z" /></svg>
-            <svg v-else-if="notice.status === 'success'" class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="m5 12 4 4L19 6" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg>
-            <svg v-else-if="notice.status === 'failure' || notice.status === 'warning' || notice.status === 'pending'" class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M12 9v4m0 4h.01M10.3 3.9 2.6 17.2A2 2 0 0 0 4.3 20h15.4a2 2 0 0 0 1.7-2.8L13.7 3.9a2 2 0 0 0-3.4 0Z" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></svg>
-            <svg v-else class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M12 8v4m0 4h.01M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0Z" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></svg>
+        <div class="flex items-start gap-2.5">
+          <span class="grid h-8 w-8 shrink-0 place-items-center rounded-xl" :class="iconClasses(notice.status)" aria-hidden="true">
+            <svg v-if="notice.status === 'running'" class="h-4 w-4 animate-spin" viewBox="0 0 24 24" fill="none"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4" /><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 0 1 8-8V0C5.4 0 0 5.4 0 12h4z" /></svg>
+            <svg v-else-if="notice.status === 'success'" class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="m5 12 4 4L19 6" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg>
+            <svg v-else-if="notice.status === 'failure' || notice.status === 'warning' || notice.status === 'pending'" class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M12 9v4m0 4h.01M10.3 3.9 2.6 17.2A2 2 0 0 0 4.3 20h15.4a2 2 0 0 0 1.7-2.8L13.7 3.9a2 2 0 0 0-3.4 0Z" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></svg>
+            <svg v-else class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M12 8v4m0 4h.01M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0Z" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></svg>
           </span>
-          <div class="min-w-0 flex-1">
-            <p class="text-sm font-bold">{{ notice.title }}</p>
-            <p class="mt-1 text-xs leading-relaxed opacity-80">{{ notice.message }}</p>
+          <div class="min-w-0 pt-0.5">
+            <div class="text-xs font-bold leading-4">{{ notice.title }}</div>
+            <div v-if="notice.message" class="mt-0.5 text-[11px] leading-4 opacity-85">{{ notice.message }}</div>
           </div>
           <button
             v-if="notice.dismissible"
             type="button"
-            class="-mr-1 -mt-1 grid h-8 w-8 shrink-0 place-items-center rounded-lg opacity-70 transition hover:bg-black/5 hover:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 dark:hover:bg-white/10"
+            class="-mr-1 -mt-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-lg opacity-70 transition hover:bg-black/5 hover:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 dark:hover:bg-white/10"
             aria-label="Dismiss notification"
             @click="actionNotices.dismiss(notice.id)"
           >
-            <svg class="h-4 w-4" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path d="M4.22 4.22a.75.75 0 0 1 1.06 0L10 8.94l4.72-4.72a.75.75 0 1 1 1.06 1.06L11.06 10l4.72 4.72a.75.75 0 1 1-1.06 1.06L10 11.06l-4.72 4.72a.75.75 0 1 1-1.06-1.06L8.94 10 4.22 5.28a.75.75 0 0 1 0-1.06Z" /></svg>
+            <svg class="h-3.5 w-3.5" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path d="M4.22 4.22a.75.75 0 0 1 1.06 0L10 8.94l4.72-4.72a.75.75 0 1 1 1.06 1.06L11.06 10l4.72 4.72a.75.75 0 1 1-1.06 1.06L10 11.06l-4.72 4.72a.75.75 0 1 1-1.06-1.06L8.94 10 4.22 5.28a.75.75 0 0 1 0-1.06Z" /></svg>
           </button>
         </div>
-        <div v-if="notice.primaryLabel || notice.secondaryLabel" class="mt-3 flex justify-end gap-2">
+        <div v-if="notice.primaryLabel || notice.secondaryLabel" class="mt-2 flex justify-end gap-1.5">
           <button
             v-if="notice.secondaryLabel"
             type="button"
-            class="min-h-9 rounded-lg border border-current/20 bg-white/60 px-3 py-1.5 text-xs font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 dark:bg-slate-900/50"
+            class="min-h-8 rounded-lg border border-current/20 bg-white/60 px-2.5 py-1 text-[11px] font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 dark:bg-slate-900/50"
             @click="actionNotices.runAction(notice.id, 'secondary')"
           >{{ notice.secondaryLabel }}</button>
           <button
             v-if="notice.primaryLabel"
             type="button"
-            class="min-h-9 rounded-lg px-3 py-1.5 text-xs font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2"
+            class="min-h-8 rounded-lg px-2.5 py-1 text-[11px] font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2"
             :class="primaryButtonClasses(notice.status)"
             @click="actionNotices.runAction(notice.id, 'primary')"
           >{{ notice.primaryLabel }}</button>
@@ -220,17 +220,21 @@ onBeforeUnmount(() => {
 }
 
 .action-prompt-enter-from,
-.action-prompt-leave-to,
-.action-toast-enter-from,
-.action-toast-leave-to {
+.action-prompt-leave-to {
   opacity: 0;
   transform: translateY(-8px);
 }
 
+.action-toast-enter-from,
+.action-toast-leave-to {
+  opacity: 0;
+  transform: translate3d(12px, -6px, 0);
+}
+
 .action-toast-leave-active {
   position: absolute;
-  right: 1rem;
-  left: 1rem;
+  right: 0;
+  left: auto;
 }
 
 .action-toast-progress {
