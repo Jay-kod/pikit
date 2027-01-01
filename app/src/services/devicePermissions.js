@@ -184,3 +184,13 @@ export async function showNativeLocalNotification({ id, title, body }) {
     return { shown: false };
   }
 }
+
+export async function exitAndroidApp() {
+  if (!Capacitor.isNativePlatform()) return;
+
+  try {
+    await DevicePermissions.exitApp();
+  } catch {
+    // Ignore if platform plugin is unavailable
+  }
+}

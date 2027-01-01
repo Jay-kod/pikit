@@ -3,6 +3,9 @@ package com.raven.pikit;
 import android.content.pm.ApplicationInfo;
 import android.os.Bundle;
 import android.webkit.WebSettings;
+import android.webkit.WebView;
+
+import androidx.activity.OnBackPressedCallback;
 
 import com.getcapacitor.BridgeActivity;
 
@@ -16,5 +19,20 @@ public class MainActivity extends BridgeActivity {
             getBridge().getWebView().getSettings()
                 .setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);
         }
+
+        getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
+            @Override
+            public void handleOnBackPressed() {
+                WebView webView = getBridge() != null ? getBridge().getWebView() : null;
+                if (webView != null) {
+                    webView.evaluateJavascript(
+                        "window.dispatchEvent(new CustomEvent('pikit:android-back'));",
+                        null
+                    );
+                } else {
+                    finish();
+                }
+            }
+        });
     }
 }

@@ -10,7 +10,7 @@
     <button
       v-if="showRetry"
       @click="$emit('retry')"
-      class="inline-flex items-center px-4 py-2 text-sm font-medium rounded-lg text-white bg-primary-500 hover:bg-primary-600 active:bg-primary-700 transition"
+      class="inline-flex min-h-11 items-center rounded-xl bg-emerald-700 px-5 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-emerald-800 active:scale-[0.99]"
     >
       {{ retryLabel || 'Try Again' }}
     </button>

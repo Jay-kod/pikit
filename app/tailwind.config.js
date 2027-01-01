@@ -9,16 +9,16 @@ export default {
     extend: {
       colors: {
         primary: {
-          50: '#fef7ee',
-          100: '#fdedd5',
-          200: '#fbd7aa',
-          300: '#f8ba74',
-          400: '#f5933d',
-          500: '#f37517', // Pikit orange/amber brand color
-          600: '#e45a0e',
-          700: '#bd420e',
-          800: '#963513',
-          900: '#792e13',
+          50: '#ecfdf5',
+          100: '#d1fae5',
+          200: '#a7f3d0',
+          300: '#6ee7b7',
+          400: '#34d399',
+          500: '#10b981',
+          600: '#059669',
+          700: '#0d7a57', // Pikit Nigerian Emerald Green
+          800: '#065f46',
+          900: '#064e3b',
         }
       }
     },

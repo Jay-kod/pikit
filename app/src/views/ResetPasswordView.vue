@@ -1,9 +1,17 @@
 <template>
-  <div class="screen-safe mx-auto flex max-w-md flex-col justify-between bg-gray-50 p-6 text-gray-900 dark:bg-gray-950 dark:text-gray-100">
-    <div class="pt-8">
-      <img src="/pikit-mark.svg" alt="Pikit" class="mb-5 h-14 w-14 rounded-2xl shadow-md shadow-emerald-900/15">
-      <h1 class="text-2xl font-extrabold tracking-tight">Choose a new password</h1>
-      <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">Use at least 12 characters for your Pikit account.</p>
+  <div class="screen-safe mx-auto flex max-w-md flex-col justify-between bg-gradient-to-b from-emerald-50/70 via-slate-50 to-white px-5 py-6 text-gray-900 dark:from-emerald-950/25 dark:via-gray-950 dark:to-gray-950 dark:text-gray-100">
+    <div class="rounded-3xl border border-emerald-100/90 bg-white/95 p-5 shadow-sm dark:border-emerald-900/50 dark:bg-gray-900/90">
+      <div class="flex items-center gap-3">
+        <img src="/pikit-mark.svg" alt="Pikit" class="h-11 w-11 shrink-0 rounded-2xl shadow-md shadow-emerald-900/15">
+        <div>
+          <span class="inline-flex items-center rounded-full bg-emerald-50 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-300">
+            Account recovery
+          </span>
+          <p class="mt-0.5 text-[11px] font-semibold text-gray-500 dark:text-gray-400">Password reset</p>
+        </div>
+      </div>
+      <h1 class="mt-4 text-2xl font-extrabold tracking-tight text-gray-900 dark:text-gray-100">Choose a new password</h1>
+      <p class="mt-1 text-xs leading-relaxed text-gray-500 dark:text-gray-400">Use at least 12 characters for your Pikit account.</p>
     </div>
 
     <div class="my-auto py-8">

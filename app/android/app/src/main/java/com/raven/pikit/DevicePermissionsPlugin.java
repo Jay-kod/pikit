@@ -143,6 +143,15 @@ public class DevicePermissionsPlugin extends Plugin {
     }
 
     @PluginMethod
+    public void exitApp(PluginCall call) {
+        Activity activity = getActivity();
+        if (activity != null) {
+            activity.runOnUiThread(activity::finish);
+        }
+        call.resolve();
+    }
+
+    @PluginMethod
     public void showLocalNotification(PluginCall call) {
         Context context = getContext();
         JSObject result = new JSObject();

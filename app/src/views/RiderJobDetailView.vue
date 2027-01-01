@@ -45,6 +45,10 @@ const depotDirectionsUrl = computed(() => {
   if (lat != null && lng != null) {
     return `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(`${lat},${lng}`)}`;
   }
+  const address = job.value?.depot?.address_text || job.value?.depot?.address || job.value?.depot?.name;
+  if (address) {
+    return `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(address)}`;
+  }
   return null;
 });
 const dropoffDirectionsUrl = computed(() => {
@@ -53,8 +57,9 @@ const dropoffDirectionsUrl = computed(() => {
   if (lat != null && lng != null) {
     return `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(`${lat},${lng}`)}`;
   }
-  if (job.value?.dropoff_address) {
-    return `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(job.value.dropoff_address)}`;
+  const address = job.value?.dropoff_address || job.value?.dropoff_landmark;
+  if (address) {
+    return `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(address)}`;
   }
   return null;
 });
@@ -235,9 +240,17 @@ function handleVisibilityChange() {
   }
 }
 
+function handleBackIntercept(event) {
+  if (showFailModal.value) {
+    showFailModal.value = false;
+    event.preventDefault();
+  }
+}
+
 onMounted(() => {
   window.addEventListener('online', updateOnlineStatus);
   window.addEventListener('offline', updateOnlineStatus);
+  window.addEventListener('pikit:back-intercept', handleBackIntercept);
   document.addEventListener('visibilitychange', handleVisibilityChange);
   loadJob();
   pollingInterval = window.setInterval(() => {
@@ -251,6 +264,7 @@ onUnmounted(() => {
   if (pollingInterval) window.clearInterval(pollingInterval);
   window.removeEventListener('online', updateOnlineStatus);
   window.removeEventListener('offline', updateOnlineStatus);
+  window.removeEventListener('pikit:back-intercept', handleBackIntercept);
   document.removeEventListener('visibilitychange', handleVisibilityChange);
 });
 </script>
@@ -286,63 +300,171 @@ onUnmounted(() => {
         </div>
       </div>
 
-      <!-- Pickup Details -->
-      <section class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm space-y-2 dark:border-slate-800 dark:bg-slate-900">
-        <h2 class="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Pickup Depot</h2>
-        <div class="text-sm font-bold text-slate-900 dark:text-slate-100">{{ job.depot?.name }}</div>
-        <p class="text-xs text-slate-600 dark:text-slate-300">{{ job.depot?.address_text }}</p>
-        <div class="pt-1 text-xs text-slate-600 dark:text-slate-300 space-y-1">
-          <div><span class="font-semibold">Waybill:</span> {{ job.waybill_number }}</div>
-          <div><span class="font-semibold">Goods:</span> {{ job.goods_description }}</div>
-          <div><span class="font-semibold">Collector:</span> {{ job.collector_name }} ({{ job.collector_phone }})</div>
-          <div v-if="job.collector_note"><span class="font-semibold">Note:</span> {{ job.collector_note }}</div>
-        </div>
-        <div v-if="job.collector_phone" class="flex gap-2 pt-2">
-          <a :href="`tel:${job.collector_phone}`" class="flex-1 min-h-10 rounded-xl bg-slate-100 text-slate-800 text-xs font-bold flex items-center justify-center dark:bg-slate-800 dark:text-slate-100">Call Collector</a>
-          <a :href="normalizeWhatsApp(job.collector_phone)" target="_blank" rel="noopener" class="flex-1 min-h-10 rounded-xl bg-emerald-50 text-emerald-800 text-xs font-bold flex items-center justify-center dark:bg-emerald-950 dark:text-emerald-200">WhatsApp</a>
-        </div>
-        <a
-          v-if="depotDirectionsUrl"
-          :href="depotDirectionsUrl"
-          target="_blank"
-          rel="noopener"
-          class="mt-1 min-h-10 w-full rounded-xl border border-slate-200 bg-white text-xs font-bold text-slate-800 flex items-center justify-center gap-1.5 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
-        >
-          Open in Google Maps
-        </a>
-      </section>
+      <!-- Pickup & Drop-off Side-by-Side -->
+      <div class="grid grid-cols-2 gap-3">
+        <!-- Pickup Card -->
+        <section class="flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-3.5 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+          <div class="min-w-0 space-y-1.5">
+            <div class="flex items-center gap-1.5">
+              <span class="h-2 w-2 shrink-0 rounded-full bg-emerald-600" aria-hidden="true" />
+              <h2 class="text-[11px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">Pickup</h2>
+            </div>
+            <div class="break-words text-sm font-bold leading-snug text-slate-900 dark:text-slate-100">{{ job.depot?.name || 'Depot' }}</div>
+            <div v-if="job.depot?.address_text || job.depot?.address" class="break-words text-xs leading-snug text-slate-500 dark:text-slate-400">
+              {{ job.depot?.address_text || job.depot?.address }}
+            </div>
+            <div v-if="job.collector_name || job.collector_phone" class="break-words pt-1 text-[11px] leading-snug text-slate-600 dark:text-slate-300">
+              <span class="font-semibold text-slate-700 dark:text-slate-200">Collector:</span>
+              <div class="truncate font-medium">{{ job.collector_name || 'Not specified' }}</div>
+              <div v-if="job.collector_phone" class="font-mono text-[10px] text-slate-500 dark:text-slate-400">{{ job.collector_phone }}</div>
+            </div>
+          </div>
 
-      <!-- Drop-off Details -->
-      <section class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm space-y-2 dark:border-slate-800 dark:bg-slate-900">
-        <h2 class="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Drop-off</h2>
-        <div class="text-sm font-bold text-slate-900 dark:text-slate-100">{{ job.dropoff_landmark }}</div>
-        <p class="text-xs text-slate-600 dark:text-slate-300">{{ job.dropoff_address }}</p>
-        <div class="text-xs text-slate-600 dark:text-slate-300">
-          <span class="font-semibold">Receiver:</span> {{ job.receiver_name }} ({{ job.receiver_phone }})
+          <div v-if="job.collector_phone || depotDirectionsUrl" class="mt-3 flex items-center gap-1.5 border-t border-slate-100 pt-2.5 dark:border-slate-800">
+            <a
+              v-if="job.collector_phone"
+              :href="`tel:${job.collector_phone}`"
+              class="flex h-10 flex-1 items-center justify-center rounded-xl bg-slate-100 text-slate-700 transition hover:bg-slate-200 active:scale-95 dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-700"
+              aria-label="Call Collector"
+              title="Call Collector"
+            >
+              <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 5a2 2 0 012-2h3.28a1 1 0 01.948.684l1.498 4.493a1 1 0 01-.502 1.21l-2.257 1.13a11.042 11.042 0 005.516 5.516l1.13-2.257a1 1 0 011.21-.502l4.493 1.498a1 1 0 01.684.949V19a2 2 0 01-2 2h-1C9.716 21 3 14.284 3 6V5z" />
+              </svg>
+            </a>
+            <a
+              v-if="job.collector_phone"
+              :href="normalizeWhatsApp(job.collector_phone)"
+              target="_blank"
+              rel="noopener"
+              class="flex h-10 flex-1 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700 transition hover:bg-emerald-100 active:scale-95 dark:bg-emerald-950/70 dark:text-emerald-300 dark:hover:bg-emerald-900/70"
+              aria-label="WhatsApp Collector"
+              title="WhatsApp Collector"
+            >
+              <svg class="h-4 w-4" fill="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M12.031 6.172c-3.181 0-5.767 2.586-5.768 5.766-.001 1.298.38 2.27 1.019 3.287l-.711 2.598 2.664-.698c.969.53 1.839.81 2.802.81 3.181 0 5.768-2.587 5.768-5.766.001-3.181-2.585-5.797-5.774-5.797zm8.386 5.766c-.003 4.629-3.766 8.391-8.39 8.391-1.42 0-2.766-.36-3.957-1.026l-4.42 1.157 1.182-4.306c-.732-1.258-1.12-2.712-1.12-4.216.003-4.63 3.766-8.392 8.39-8.392 4.628 0 8.392 3.763 8.395 8.392z"/>
+              </svg>
+            </a>
+            <a
+              v-if="depotDirectionsUrl"
+              :href="depotDirectionsUrl"
+              target="_blank"
+              rel="noopener"
+              class="flex h-10 flex-1 items-center justify-center rounded-xl border border-sky-200/70 bg-sky-50 text-sky-700 transition hover:bg-sky-100 active:scale-95 dark:border-sky-800/70 dark:bg-sky-950/60 dark:text-sky-300 dark:hover:bg-sky-900/60"
+              aria-label="Open pickup depot in Google Maps"
+              title="Open in Google Maps"
+            >
+              <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
+              </svg>
+            </a>
+          </div>
+        </section>
+
+        <!-- Drop-off Card -->
+        <section class="flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-3.5 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+          <div class="min-w-0 space-y-1.5">
+            <div class="flex items-center gap-1.5">
+              <span class="h-2 w-2 shrink-0 rounded-full bg-sky-600" aria-hidden="true" />
+              <h2 class="text-[11px] font-bold uppercase tracking-wider text-sky-700 dark:text-sky-400">Drop-off</h2>
+            </div>
+            <div class="break-words text-sm font-bold leading-snug text-slate-900 dark:text-slate-100">{{ job.dropoff_landmark || job.dropoff_address }}</div>
+            <div v-if="job.dropoff_landmark && job.dropoff_address && job.dropoff_address !== job.dropoff_landmark" class="break-words text-xs leading-snug text-slate-500 dark:text-slate-400">
+              {{ job.dropoff_address }}
+            </div>
+            <div v-if="job.receiver_name || job.receiver_phone" class="break-words pt-1 text-[11px] leading-snug text-slate-600 dark:text-slate-300">
+              <span class="font-semibold text-slate-700 dark:text-slate-200">Receiver:</span>
+              <div class="truncate font-medium">{{ job.receiver_name || 'Not specified' }}</div>
+              <div v-if="job.receiver_phone" class="font-mono text-[10px] text-slate-500 dark:text-slate-400">{{ job.receiver_phone }}</div>
+            </div>
+          </div>
+
+          <div v-if="job.receiver_phone || dropoffDirectionsUrl" class="mt-3 flex items-center gap-1.5 border-t border-slate-100 pt-2.5 dark:border-slate-800">
+            <a
+              v-if="job.receiver_phone"
+              :href="`tel:${job.receiver_phone}`"
+              class="flex h-10 flex-1 items-center justify-center rounded-xl bg-slate-100 text-slate-700 transition hover:bg-slate-200 active:scale-95 dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-700"
+              aria-label="Call Receiver"
+              title="Call Receiver"
+            >
+              <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 5a2 2 0 012-2h3.28a1 1 0 01.948.684l1.498 4.493a1 1 0 01-.502 1.21l-2.257 1.13a11.042 11.042 0 005.516 5.516l1.13-2.257a1 1 0 011.21-.502l4.493 1.498a1 1 0 01.684.949V19a2 2 0 01-2 2h-1C9.716 21 3 14.284 3 6V5z" />
+              </svg>
+            </a>
+            <a
+              v-if="job.receiver_phone"
+              :href="normalizeWhatsApp(job.receiver_phone)"
+              target="_blank"
+              rel="noopener"
+              class="flex h-10 flex-1 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700 transition hover:bg-emerald-100 active:scale-95 dark:bg-emerald-950/70 dark:text-emerald-300 dark:hover:bg-emerald-900/70"
+              aria-label="WhatsApp Receiver"
+              title="WhatsApp Receiver"
+            >
+              <svg class="h-4 w-4" fill="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M12.031 6.172c-3.181 0-5.767 2.586-5.768 5.766-.001 1.298.38 2.27 1.019 3.287l-.711 2.598 2.664-.698c.969.53 1.839.81 2.802.81 3.181 0 5.768-2.587 5.768-5.766.001-3.181-2.585-5.797-5.774-5.797zm8.386 5.766c-.003 4.629-3.766 8.391-8.39 8.391-1.42 0-2.766-.36-3.957-1.026l-4.42 1.157 1.182-4.306c-.732-1.258-1.12-2.712-1.12-4.216.003-4.63 3.766-8.392 8.39-8.392 4.628 0 8.392 3.763 8.395 8.392z"/>
+              </svg>
+            </a>
+            <a
+              v-if="dropoffDirectionsUrl"
+              :href="dropoffDirectionsUrl"
+              target="_blank"
+              rel="noopener"
+              class="flex h-10 flex-1 items-center justify-center rounded-xl border border-sky-200/70 bg-sky-50 text-sky-700 transition hover:bg-sky-100 active:scale-95 dark:border-sky-800/70 dark:bg-sky-950/60 dark:text-sky-300 dark:hover:bg-sky-900/60"
+              aria-label="Open drop-off in Google Maps"
+              title="Open in Google Maps"
+            >
+              <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
+              </svg>
+            </a>
+          </div>
+        </section>
+      </div>
+
+      <!-- Parcel Details -->
+      <section class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm space-y-1.5 dark:border-slate-800 dark:bg-slate-900">
+        <h2 class="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Parcel Details</h2>
+        <div class="space-y-1 text-xs text-slate-600 dark:text-slate-300">
+          <div><span class="font-semibold text-slate-800 dark:text-slate-200">Waybill:</span> {{ job.waybill_number || 'None provided' }}</div>
+          <div><span class="font-semibold text-slate-800 dark:text-slate-200">Goods:</span> {{ job.goods_description }}</div>
+          <div v-if="job.collector_note"><span class="font-semibold text-slate-800 dark:text-slate-200">Note:</span> {{ job.collector_note }}</div>
         </div>
-        <div v-if="job.receiver_phone" class="flex gap-2 pt-2">
-          <a :href="`tel:${job.receiver_phone}`" class="flex-1 min-h-10 rounded-xl bg-slate-100 text-slate-800 text-xs font-bold flex items-center justify-center dark:bg-slate-800 dark:text-slate-100">Call Receiver</a>
-          <a :href="normalizeWhatsApp(job.receiver_phone)" target="_blank" rel="noopener" class="flex-1 min-h-10 rounded-xl bg-emerald-50 text-emerald-800 text-xs font-bold flex items-center justify-center dark:bg-emerald-950 dark:text-emerald-200">WhatsApp</a>
-        </div>
-        <a
-          v-if="dropoffDirectionsUrl"
-          :href="dropoffDirectionsUrl"
-          target="_blank"
-          rel="noopener"
-          class="mt-1 min-h-10 w-full rounded-xl border border-slate-200 bg-white text-xs font-bold text-slate-800 flex items-center justify-center gap-1.5 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
-        >
-          Open in Google Maps
-        </a>
       </section>
 
       <!-- Customer Contact -->
-      <section v-if="job.customer" class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm space-y-2 dark:border-slate-800 dark:bg-slate-900">
+      <section v-if="job.customer" class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm space-y-3 dark:border-slate-800 dark:bg-slate-900">
         <h2 class="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Customer</h2>
-        <div class="text-sm font-bold text-slate-900 dark:text-slate-100">{{ job.customer.name }}</div>
-        <p v-if="job.customer.phone" class="text-xs text-slate-600 dark:text-slate-300">{{ job.customer.phone }}</p>
-        <div v-if="job.customer.phone" class="flex gap-2 pt-1">
-          <a :href="`tel:${job.customer.phone}`" class="flex-1 min-h-10 rounded-xl bg-slate-100 text-slate-800 text-xs font-bold flex items-center justify-center dark:bg-slate-800 dark:text-slate-100">Call Customer</a>
-          <a :href="normalizeWhatsApp(job.customer.phone)" target="_blank" rel="noopener" class="flex-1 min-h-10 rounded-xl bg-emerald-50 text-emerald-800 text-xs font-bold flex items-center justify-center dark:bg-emerald-950 dark:text-emerald-200">WhatsApp</a>
+        <div class="flex items-center justify-between gap-3">
+          <div class="min-w-0">
+            <div class="truncate text-sm font-bold text-slate-900 dark:text-slate-100">{{ job.customer.name }}</div>
+            <div v-if="job.customer.phone" class="text-xs text-slate-500 dark:text-slate-400">{{ job.customer.phone }}</div>
+          </div>
+          <div v-if="job.customer.phone" class="flex shrink-0 items-center gap-2">
+            <a
+              :href="`tel:${job.customer.phone}`"
+              class="flex h-11 w-11 items-center justify-center rounded-xl bg-slate-100 text-slate-700 transition hover:bg-slate-200 active:scale-95 dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-700"
+              aria-label="Call Customer"
+              title="Call Customer"
+            >
+              <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 5a2 2 0 012-2h3.28a1 1 0 01.948.684l1.498 4.493a1 1 0 01-.502 1.21l-2.257 1.13a11.042 11.042 0 005.516 5.516l1.13-2.257a1 1 0 011.21-.502l4.493 1.498a1 1 0 01.684.949V19a2 2 0 01-2 2h-1C9.716 21 3 14.284 3 6V5z" />
+              </svg>
+            </a>
+            <a
+              :href="normalizeWhatsApp(job.customer.phone)"
+              target="_blank"
+              rel="noopener"
+              class="flex h-11 w-11 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700 transition hover:bg-emerald-100 active:scale-95 dark:bg-emerald-950/70 dark:text-emerald-300 dark:hover:bg-emerald-900/70"
+              aria-label="WhatsApp Customer"
+              title="WhatsApp Customer"
+            >
+              <svg class="h-5 w-5" fill="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M12.031 6.172c-3.181 0-5.767 2.586-5.768 5.766-.001 1.298.38 2.27 1.019 3.287l-.711 2.598 2.664-.698c.969.53 1.839.81 2.802.81 3.181 0 5.768-2.587 5.768-5.766.001-3.181-2.585-5.797-5.774-5.797zm8.386 5.766c-.003 4.629-3.766 8.391-8.39 8.391-1.42 0-2.766-.36-3.957-1.026l-4.42 1.157 1.182-4.306c-.732-1.258-1.12-2.712-1.12-4.216.003-4.63 3.766-8.392 8.39-8.392 4.628 0 8.392 3.763 8.395 8.392z"/>
+              </svg>
+            </a>
+          </div>
         </div>
       </section>
 

@@ -7,6 +7,18 @@
     <ActionNoticeHost />
     <FirstInstallPermissionsModal v-if="route.name !== 'onboarding'" />
     <Transition name="pikit-splash-fade">
+      <div
+        v-if="showExitPrompt"
+        role="status"
+        aria-live="polite"
+        class="pointer-events-none fixed inset-x-0 bottom-[calc(5.25rem+env(safe-area-inset-bottom))] z-[140] flex justify-center px-4"
+      >
+        <div class="rounded-full bg-slate-900/95 px-4 py-2.5 text-xs font-semibold text-white shadow-lg ring-1 ring-white/10 dark:bg-slate-800">
+          Press back again to exit Pikit
+        </div>
+      </div>
+    </Transition>
+    <Transition name="pikit-splash-fade">
       <SplashIntro v-if="showSplashIntro" />
     </Transition>
   </div>
@@ -20,6 +32,7 @@ import ActionNoticeHost from './components/common/ActionNoticeHost.vue';
 import FirstInstallPermissionsModal from './components/common/FirstInstallPermissionsModal.vue';
 import SplashIntro from './components/common/SplashIntro.vue';
 import { reportAppInstallation } from './services/appInstallation';
+import { exitAndroidApp } from './services/devicePermissions';
 import { initializePushNotifications } from './services/pushNotifications';
 import { useAuthStore } from './stores/auth';
 import { useNotificationsStore } from './stores/notifications';
@@ -32,6 +45,11 @@ const authStore = useAuthStore();
 const notificationsStore = useNotificationsStore();
 const permissionsStore = usePermissionsStore();
 const showSplashIntro = ref(true);
+const showExitPrompt = ref(false);
+const ROOT_ROUTE_NAMES = new Set(['home', 'rider-home', 'login', 'onboarding']);
+const EXIT_WINDOW_MS = 2200;
+let lastBackPressAt = 0;
+let exitPromptTimer = null;
 useThemeStore().initialize();
 const editableControlSelector = 'input:not([type="button"]):not([type="submit"]):not([type="reset"]):not([type="checkbox"]):not([type="radio"]):not([type="hidden"]), textarea, select, [contenteditable]:not([contenteditable="false"]), gmp-place-autocomplete';
 let focusScrollTimeout = null;
@@ -149,6 +167,65 @@ function reportInstallation() {
   });
 }
 
+function clearExitPrompt() {
+  lastBackPressAt = 0;
+  showExitPrompt.value = false;
+  if (exitPromptTimer) {
+    window.clearTimeout(exitPromptTimer);
+    exitPromptTimer = null;
+  }
+}
+
+function fallbackRouteForCurrent() {
+  const name = String(route.name || '');
+  if (name === 'rider-job-detail') return { name: 'rider-home' };
+  if (name === 'job-detail' || name === 'create-job') return { name: 'home' };
+  if (name === 'account-section') return { name: 'account' };
+  if (name === 'verify-email' || name === 'reset-password') return { name: 'login' };
+  if (authStore.isAuthenticated) {
+    return { name: authStore.isRider ? 'rider-home' : 'home' };
+  }
+  return { name: 'login' };
+}
+
+async function handleAndroidBack() {
+  const interceptEvent = new CustomEvent('pikit:back-intercept', { cancelable: true });
+  window.dispatchEvent(interceptEvent);
+  if (interceptEvent.defaultPrevented) {
+    clearExitPrompt();
+    return;
+  }
+
+  const currentName = String(route.name || '');
+  if (!ROOT_ROUTE_NAMES.has(currentName)) {
+    clearExitPrompt();
+    if (window.history.state?.back) {
+      router.back();
+    } else {
+      await router.replace(fallbackRouteForCurrent());
+    }
+    return;
+  }
+
+  const now = Date.now();
+  if (lastBackPressAt && now - lastBackPressAt < EXIT_WINDOW_MS) {
+    clearExitPrompt();
+    await exitAndroidApp();
+    return;
+  }
+
+  lastBackPressAt = now;
+  showExitPrompt.value = true;
+  if (exitPromptTimer) window.clearTimeout(exitPromptTimer);
+  exitPromptTimer = window.setTimeout(() => {
+    clearExitPrompt();
+  }, EXIT_WINDOW_MS);
+}
+
+watch(() => route.fullPath, () => {
+  clearExitPrompt();
+});
+
 function handleAppVisibilityRefresh() {
   if (document.visibilityState === 'hidden') return;
   permissionsStore.refresh().catch(() => {});
@@ -161,6 +238,7 @@ onMounted(async () => {
   window.addEventListener('focus', handleAppVisibilityRefresh);
   window.addEventListener('resize', handleKeyboardViewportResize);
   window.visualViewport?.addEventListener('resize', handleKeyboardViewportResize);
+  window.addEventListener('pikit:android-back', handleAndroidBack);
   reportInstallation();
   permissionsStore.refresh().catch(() => {});
   window.addEventListener('online', reportInstallation);
@@ -186,9 +264,11 @@ onUnmounted(() => {
   window.removeEventListener('focus', handleAppVisibilityRefresh);
   window.removeEventListener('resize', handleKeyboardViewportResize);
   window.visualViewport?.removeEventListener('resize', handleKeyboardViewportResize);
+  window.removeEventListener('pikit:android-back', handleAndroidBack);
   window.removeEventListener('online', reportInstallation);
   window.clearTimeout(focusScrollTimeout);
   window.clearTimeout(focusOutTimeout);
+  clearExitPrompt();
   document.documentElement.classList.remove('pikit-keyboard-open');
 });
 </script>

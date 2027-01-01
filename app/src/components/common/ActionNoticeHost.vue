@@ -1,5 +1,5 @@
 <script setup>
-import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useActionNoticesStore } from '../../stores/actionNotices';
 
 const actionNotices = useActionNoticesStore();
@@ -72,7 +72,19 @@ function handlePromptKeydown(event) {
   }
 }
 
+function handleBackIntercept(event) {
+  if (pendingNotice.value) {
+    actionNotices.runAction(pendingNotice.value.id, 'secondary');
+    event.preventDefault();
+  }
+}
+
+onMounted(() => {
+  window.addEventListener('pikit:back-intercept', handleBackIntercept);
+});
+
 onBeforeUnmount(() => {
+  window.removeEventListener('pikit:back-intercept', handleBackIntercept);
   if (pendingNotice.value) {
     actionNotices.runAction(pendingNotice.value.id, 'secondary');
   }
