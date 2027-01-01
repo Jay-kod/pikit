@@ -24,6 +24,19 @@ const saving = ref(false);
 const uploading = ref('');
 const message = ref('');
 const error = ref('');
+const failedPreviews = ref({});
+
+const slideKeyById = {
+    'depot-pickup': 'depot',
+    'transparent-pricing': 'price',
+    'proof-pin-handshake': 'proof',
+};
+const fallbackIconOrder = ['depot', 'price', 'proof'];
+const defaultBackgroundByKey = {
+    depot: '/onboarding/depot-pickup.jpg',
+    price: '/onboarding/transparent-pricing.jpg',
+    proof: '/onboarding/proof-pin-handshake.jpg',
+};
 
 const isDirty = computed(() => JSON.stringify(content.value) !== JSON.stringify(props.data.draft));
 const publishLabel = computed(() => props.data.published_version === version.value ? 'Published' : 'Publish changes');
@@ -71,6 +84,24 @@ function copy(value) {
 
 function previewUrl(assetId) {
     return assetId ? `/admin/api/app-content/assets/${encodeURIComponent(assetId)}` : '';
+}
+
+function defaultIconForIndex(index) {
+    return fallbackIconOrder[index] || 'depot';
+}
+
+function defaultBackgroundForSlide(slide, index) {
+    const key = slide?.icon || slideKeyById[slide?.id] || defaultIconForIndex(index);
+    return defaultBackgroundByKey[key] || defaultBackgroundByKey.depot;
+}
+
+function slidePreviewImage(slide, index) {
+    return slide?.image_asset_id ? previewUrl(slide.image_asset_id) : defaultBackgroundForSlide(slide, index);
+}
+
+function markPreviewFailed(src) {
+    if (!src) return;
+    failedPreviews.value = { ...failedPreviews.value, [src]: true };
 }
 
 function addSlide() {
@@ -210,12 +241,12 @@ function clearSlideImage(slide) {
     slide.image_alt = '';
 }
 
-async function confirmRemoveSlideImage(slide) {
+async function confirmRemoveSlideImage(slide, index = 0) {
     const confirmed = await requestAdminConfirm({
         tone: 'warning',
         badge: 'Artwork Control',
         title: 'Remove uploaded slide image?',
-        description: 'This screen will revert to the built-in Depot illustration until you upload another image.',
+        description: 'This screen will revert to the built-in background illustration until you upload another image.',
         details: [
             { label: 'Welcome screen', value: slide.title || 'Untitled screen' },
         ],
@@ -224,7 +255,7 @@ async function confirmRemoveSlideImage(slide) {
     });
     if (!confirmed) return;
     clearSlideImage(slide);
-    slide.icon = 'depot';
+    slide.icon = defaultIconForIndex(index);
 }
 
 async function confirmRemoveAnnouncementImage() {
@@ -281,26 +312,60 @@ async function confirmRemoveAnnouncementImage() {
                     <button v-if="content.onboarding.slides.length > 1" type="button" class="admin-button admin-button-danger" @click="content.onboarding.slides.splice(index, 1)">Remove</button>
                 </header>
                 <div class="app-content-slide-grid">
-                    <div class="app-content-preview">
-                        <img v-if="slide.image_asset_id" :src="previewUrl(slide.image_asset_id)" :alt="slide.image_alt || ''">
-                        <span v-else class="app-content-icon-preview">{{ slide.icon || 'P' }}</span>
+                    <div class="app-content-welcome-phone" aria-label="Welcome screen mobile preview">
+                        <img
+                            v-if="slidePreviewImage(slide, index) && !failedPreviews[slidePreviewImage(slide, index)]"
+                            :src="slidePreviewImage(slide, index)"
+                            :alt="slide.image_alt || slide.title || ''"
+                            class="app-content-welcome-bg"
+                            @error="markPreviewFailed(slidePreviewImage(slide, index))"
+                        >
+                        <div class="app-content-welcome-scrim" aria-hidden="true"></div>
+                        <div class="app-content-welcome-top">
+                            <span class="app-content-welcome-brand">Pikit</span>
+                            <span class="app-content-welcome-skip">Skip</span>
+                        </div>
+                        <div class="app-content-welcome-bottom">
+                            <h3 class="app-content-welcome-title">{{ slide.title || 'Untitled screen' }}</h3>
+                            <p class="app-content-welcome-sub">{{ slide.description || 'Add a short one-line subtitle' }}</p>
+                            <div class="app-content-welcome-dots" aria-hidden="true">
+                                <span
+                                    v-for="(_, dotIdx) in content.onboarding.slides"
+                                    :key="dotIdx"
+                                    :class="dotIdx === index ? 'is-active' : ''"
+                                ></span>
+                            </div>
+                            <div class="app-content-welcome-cta" aria-hidden="true">
+                                {{ index === content.onboarding.slides.length - 1 ? 'Get started' : 'Next' }}
+                            </div>
+                        </div>
                     </div>
                     <div class="app-content-fields">
-                        <label class="app-content-field">Title<input v-model="slide.title" class="admin-input" maxlength="100"></label>
-                        <label class="app-content-field">Description<textarea v-model="slide.description" class="admin-input" rows="3" maxlength="400"></textarea></label>
-                        <label class="app-content-field">Built-in illustration
+                        <label class="app-content-field">
+                            Big text (headline · 1 line)
+                            <input v-model="slide.title" class="admin-input" maxlength="100" placeholder="e.g. Depot Waybill Pickup">
+                            <small class="app-content-field-hint">{{ (slide.title || '').length }} chars · ~26 max recommended for 1 line</small>
+                        </label>
+                        <label class="app-content-field">
+                            Small text (subtitle · 1 line)
+                            <input v-model="slide.description" class="admin-input" maxlength="400" placeholder="e.g. Vetted riders collect and deliver to you.">
+                            <small class="app-content-field-hint">{{ (slide.description || '').length }} chars · ~46 max recommended for 1 line</small>
+                        </label>
+                        <label class="app-content-field">Background source
                             <select v-model="slide.icon" class="admin-input" @change="slide.icon && clearSlideImage(slide)">
-                                <option value="depot">Depot</option><option value="price">Pricing</option><option value="proof">Delivery proof</option>
-                                <option :value="null">Use uploaded image</option>
+                                <option value="depot">Default background — Depot</option>
+                                <option value="price">Default background — Pricing</option>
+                                <option value="proof">Default background — Delivery proof</option>
+                                <option :value="null" :disabled="!slide.image_asset_id">Uploaded background image</option>
                             </select>
                         </label>
                         <label class="admin-button app-content-upload">
-                            {{ uploading === String(index) ? 'Uploading…' : 'Upload image' }}
+                            {{ uploading === String(index) ? 'Uploading…' : (slide.image_asset_id ? 'Replace background image' : 'Upload background image') }}
                             <input type="file" accept="image/png,image/jpeg,image/webp" :disabled="Boolean(uploading)" @change="uploadImage(String(index), $event)">
                         </label>
                         <template v-if="slide.image_asset_id">
                             <label class="app-content-field">Image alternative text<input v-model="slide.image_alt" class="admin-input" maxlength="160"></label>
-                            <button type="button" class="text-link" @click="confirmRemoveSlideImage(slide)">Remove uploaded image</button>
+                            <button type="button" class="text-link" @click="confirmRemoveSlideImage(slide, index)">Remove uploaded image</button>
                         </template>
                     </div>
                 </div>

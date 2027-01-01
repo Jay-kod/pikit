@@ -86,7 +86,7 @@ The header notification button shows a numeric badge for unread notifications, h
 
 Every Android app cold start or restart begins with a pale-mint native launch screen using the Pikit mark, followed by the full-screen intro while the initial route resolves. Keep the handoff and logo motion smooth and restrained; fade the intro away after navigation is ready and animate the Pikit wordmark letter color from left to right. Disable animation and skip the artificial minimum delay when reduced motion is requested. This does not auto-launch Pikit after the phone itself reboots. Page-level content remains responsible for its own loading state.
 
-Onboarding slides display their published CMS image in a prominent, consistently cropped frame. If an image cannot load, show the slide's existing illustration icon instead of a broken-image placeholder. The login screen uses the Pikit mark and offers Google, verified email/password, and forgot-password actions. The passwordless test-customer action is restricted to local development and the dedicated Android-local build.
+Onboarding slides display their published CMS (or bundled fallback) image as a full-bleed background with layered contrast scrims and overlaid editorial copy. If an image cannot load, fall back cleanly without showing a broken-image placeholder. The login screen uses the Pikit mark and offers Google, verified email/password, and forgot-password actions. The passwordless test-customer action is restricted to local development and the dedicated Android-local build.
 
 ---
 

@@ -5,11 +5,14 @@ namespace Tests\Feature;
 use App\Enums\JobStatus;
 use App\Enums\UserRole;
 use App\Models\Job;
+use App\Models\Setting;
 use App\Models\User;
+use App\Services\AppContentService;
 use App\Services\NotificationService;
 use Database\Seeders\AppContentDemoSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Storage;
 use Tests\Support\CreatesPngFiles;
 use Tests\TestCase;
@@ -23,7 +26,7 @@ class AppContentTest extends TestCase
     {
         $response = $this->getJson('/api/v1/app-content')
             ->assertOk()
-            ->assertJsonPath('onboarding.slides.0.title', 'Waybill Pickup at the Depot')
+            ->assertJsonPath('onboarding.slides.0.title', 'Depot Waybill Pickup')
             ->assertJsonPath('feature_flags.home_announcements', false);
 
         $this->assertArrayNotHasKey('notifications', $response->json());
@@ -51,7 +54,7 @@ class AppContentTest extends TestCase
         $this->get('/api/v1/app-content/assets/'.$assetId)->assertNotFound();
 
         $published = $this->getJson('/api/v1/app-content')->assertOk()->json();
-        $this->assertSame('Waybill Pickup at the Depot', $published['onboarding']['slides'][0]['title']);
+        $this->assertSame('Depot Waybill Pickup', $published['onboarding']['slides'][0]['title']);
         $this->assertNull($published['onboarding']['slides'][0]['image_url']);
     }
 
@@ -120,7 +123,7 @@ class AppContentTest extends TestCase
         $this->getJson('/api/v1/app-content')
             ->assertOk()
             ->assertJsonPath('version', $published['version'])
-            ->assertJsonPath('onboarding.slides.0.title', 'Waybill Pickup at the Depot');
+            ->assertJsonPath('onboarding.slides.0.title', 'Depot Waybill Pickup');
 
         $draft = $this->getJson('/admin/api/sections/app-content')->json();
         $this->withSession($this->appContentPublishStepUp($admin))
@@ -244,6 +247,63 @@ class AppContentTest extends TestCase
         $this->actingAs($customer)
             ->postJson('/admin/api/app-content/publish', ['version' => 1])
             ->assertForbidden();
+    }
+
+    public function test_legacy_onboarding_copy_migration_updates_unmodified_defaults_while_preserving_images_and_custom_copy(): void
+    {
+        $assetId = 'f85c13d8-0d2c-4a6e-b6ae-d2cdc7ef1495';
+        $defaults = config('app_content.defaults');
+        $legacyBranch = $defaults;
+        $legacyBranch['onboarding']['slides'][0] = [
+            'id' => 'depot-pickup',
+            'title' => 'Waybill Pickup at the Depot',
+            'description' => 'Goods arrived at Keffi motor park or a transport depot? A vetted rider collects them and brings them directly to you.',
+            'icon' => null,
+            'image_asset_id' => $assetId,
+            'image_alt' => 'A depot building',
+        ];
+        $legacyBranch['onboarding']['slides'][1] = [
+            'id' => 'transparent-pricing',
+            'title' => 'Custom Admin Headline',
+            'description' => 'Custom admin subtitle stays untouched.',
+            'icon' => 'price',
+            'image_asset_id' => null,
+            'image_alt' => '',
+        ];
+
+        Setting::query()->create([
+            'key' => AppContentService::SETTING_KEY,
+            'value' => json_encode([
+                'draft' => $legacyBranch,
+                'published' => $legacyBranch,
+                'draft_version' => 2,
+                'published_version' => 2,
+                'published_at' => now()->toIso8601String(),
+                'assets' => [$assetId => 'app-content/custom.jpg'],
+            ], JSON_THROW_ON_ERROR),
+        ]);
+
+        Cache::put(AppContentService::PUBLIC_CACHE_KEY, ['stale' => true], 300);
+
+        $migration = require database_path('migrations/2027_01_01_102000_update_legacy_onboarding_copy_in_app_content_setting.php');
+        $migration->up();
+
+        $this->assertFalse(Cache::has(AppContentService::PUBLIC_CACHE_KEY));
+
+        $updated = json_decode(
+            Setting::query()->where('key', AppContentService::SETTING_KEY)->value('value'),
+            true,
+            512,
+            JSON_THROW_ON_ERROR,
+        );
+
+        foreach (['draft', 'published'] as $branch) {
+            $this->assertSame('Depot Waybill Pickup', $updated[$branch]['onboarding']['slides'][0]['title']);
+            $this->assertSame('Vetted riders collect and deliver to you.', $updated[$branch]['onboarding']['slides'][0]['description']);
+            $this->assertSame($assetId, $updated[$branch]['onboarding']['slides'][0]['image_asset_id']);
+            $this->assertSame('Custom Admin Headline', $updated[$branch]['onboarding']['slides'][1]['title']);
+            $this->assertSame('Custom admin subtitle stays untouched.', $updated[$branch]['onboarding']['slides'][1]['description']);
+        }
     }
 
     private function appContentPublishStepUp(User $admin): array

@@ -7,8 +7,8 @@ export const BUNDLED_APP_CONTENT = {
     slides: [
       {
         id: 'depot-pickup',
-        title: 'Waybill Pickup at the Depot',
-        description: 'Goods arrived at Keffi motor park or a transport depot? A vetted rider collects them and brings them directly to you.',
+        title: 'Depot Waybill Pickup',
+        description: 'Vetted riders collect and deliver to you.',
         icon: 'depot',
         image_asset_id: null,
         image_alt: 'A depot building',
@@ -16,8 +16,8 @@ export const BUNDLED_APP_CONTENT = {
       },
       {
         id: 'transparent-pricing',
-        title: 'Transparent, Upfront Pricing',
-        description: 'Pay one clear delivery fee based strictly on distance and speed. No price surprises or informal negotiations.',
+        title: 'Clear, Upfront Pricing',
+        description: 'Exact distance and speed fare upfront.',
         icon: 'price',
         image_asset_id: null,
         image_alt: 'Transparent delivery pricing',
@@ -26,7 +26,7 @@ export const BUNDLED_APP_CONTENT = {
       {
         id: 'proof-pin-handshake',
         title: 'Proof & PIN Handshake',
-        description: 'Waybill photos at collection, live status milestones, and release confirmed with your unique delivery PIN.',
+        description: 'Photo proof and 4-digit PIN at handoff.',
         icon: 'proof',
         image_asset_id: null,
         image_alt: 'Delivery verified with a PIN',
@@ -62,9 +62,13 @@ function getCachedContent() {
   }
 }
 
+export function getInitialAppContent() {
+  return getCachedContent() || BUNDLED_APP_CONTENT;
+}
+
 export async function loadAppContent() {
   try {
-    const content = await api.get('/app-content');
+    const content = await api.get('/app-content', { cache: 'no-store' });
     if (!isAppContent(content)) {
       throw new Error('The app content response is incomplete.');
     }

@@ -11,7 +11,7 @@ class LandingPageTest extends TestCase
     {
         $this->get('/')
             ->assertOk()
-            ->assertSee('Download current version 1.0.12')
+            ->assertSee('Download current version 1.0.13')
             ->assertSee('/downloads/pikit.apk', false)
             ->assertDontSee('Admin dashboard');
     }
