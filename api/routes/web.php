@@ -25,8 +25,8 @@ use App\Http\Middleware\EnsureAdmin;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', LandingPageController::class);
-Route::get('/downloads/pikit.apk', AppDownloadController::class);
-Route::get('/downloads/pikit-p2.apk', AppDownloadController::class);
+Route::get('/downloads/{filename}', AppDownloadController::class)
+    ->where('filename', 'pikit(?:-[A-Za-z0-9._-]+)?\.apk');
 
 Route::get('/payments/callback', PaymentCallbackController::class)
     ->name('payments.callback');

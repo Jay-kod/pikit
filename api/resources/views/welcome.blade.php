@@ -991,7 +991,7 @@
                                 </span>
                             </button>
 
-                            <a class="btn btn-primary btn-download-tile" href="/downloads/pikit.apk" download="pikit.apk" aria-label="Download current Pikit version 1.0.15">
+                            <a class="btn btn-primary btn-download-tile" href="{{ $apkDownloadUrl ?? '/downloads/pikit-v1.0.15.apk' }}" download="{{ $apkFilename ?? 'pikit-v1.0.15.apk' }}" aria-label="Download current Pikit version 1.0.15">
                                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                                     <path d="M12 3v12"/>
                                     <path d="m7 10 5 5 5-5"/>
@@ -1242,7 +1242,7 @@
                             <span class="install-badge">1</span>
                             <div>
                                 <strong>Download the current v1.0.15 APK</strong>
-                                <span>Tap Download current version 1.0.15 to save <code>pikit.apk</code> to your Android phone.</span>
+                                <span>Tap Download current version 1.0.15 to save <code>{{ $apkFilename ?? 'pikit-v1.0.15.apk' }}</code> to your Android phone.</span>
                             </div>
                         </li>
                         <li class="install-item">
@@ -1276,7 +1276,7 @@
                                     Latest Android build @if (!empty($apkSizeLabel))· {{ $apkSizeLabel }}@endif
                                 </div>
                             </div>
-                            <a class="release-action" href="/downloads/pikit.apk" download="pikit.apk">
+                            <a class="release-action" href="{{ $apkDownloadUrl ?? '/downloads/pikit-v1.0.15.apk' }}" download="{{ $apkFilename ?? 'pikit-v1.0.15.apk' }}">
                                 Download APK
                             </a>
                         </div>
@@ -1305,7 +1305,7 @@
             </div>
 
             <div class="footer-links">
-                <a href="/downloads/pikit.apk" download="pikit.apk">Download v1.0.15</a>
+                <a href="{{ $apkDownloadUrl ?? '/downloads/pikit-v1.0.15.apk' }}" download="{{ $apkFilename ?? 'pikit-v1.0.15.apk' }}">Download v1.0.15</a>
                 <a href="/login">Sign in</a>
                 <a href="#install">Install guide</a>
             </div>

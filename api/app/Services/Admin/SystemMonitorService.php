@@ -6,6 +6,7 @@ use App\Http\Middleware\RecordPerformanceMetrics;
 use App\Models\User;
 use App\Services\AppContentService;
 use App\Services\Security\SessionTimeoutService;
+use App\Support\AndroidApkRelease;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Laravel\Sanctum\PersonalAccessToken;
@@ -135,9 +136,9 @@ class SystemMonitorService
         $used = max(0.0, $total - $free);
         $usedPercent = $total > 0 ? round(($used / $total) * 100, 1) : null;
 
-        $apkPath = public_path('downloads/pikit.apk');
-        $apkStats = is_file($apkPath)
-            ? ['bytes' => (int) (@filesize($apkPath) ?: 0), 'file_count' => 1]
+        $apkRelease = AndroidApkRelease::resolve();
+        $apkStats = $apkRelease !== null
+            ? ['bytes' => $apkRelease['size_bytes'], 'file_count' => 1]
             : ['bytes' => 0, 'file_count' => 0];
 
         $breakdown = [

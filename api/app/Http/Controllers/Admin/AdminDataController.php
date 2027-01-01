@@ -32,6 +32,7 @@ use App\Services\Admin\SystemMonitorService;
 use App\Services\AppContentService;
 use App\Services\Pricing\DeliveryAreaService;
 use App\Services\Security\SessionTimeoutService;
+use App\Support\AndroidApkRelease;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -1458,7 +1459,7 @@ class AdminDataController
             'audience_counts' => $service->audienceCounts(),
             'defaults' => [
                 'app_version' => $this->resolveCurrentAppVersion(),
-                'download_url' => url('/downloads/pikit.apk'),
+                'download_url' => url(AndroidApkRelease::resolve()['url_path'] ?? '/downloads/pikit-v1.0.15.apk'),
             ],
             'rows' => $rows,
         ];

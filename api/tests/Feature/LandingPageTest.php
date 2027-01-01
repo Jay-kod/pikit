@@ -12,36 +12,43 @@ class LandingPageTest extends TestCase
         $this->get('/')
             ->assertOk()
             ->assertSee('Download current version 1.0.15')
-            ->assertSee('/downloads/pikit.apk', false)
+            ->assertSee('/downloads/pikit-v', false)
             ->assertDontSee('Admin dashboard');
     }
 
     public function test_app_download_route_returns_the_android_apk(): void
     {
-        $downloadPath = public_path('downloads/pikit.apk');
-        $hadExistingApk = File::exists($downloadPath);
-        $backupPath = $hadExistingApk ? $downloadPath.'.bak' : null;
+        $downloadsDir = public_path('downloads');
+        File::ensureDirectoryExists($downloadsDir);
 
-        if ($hadExistingApk && $backupPath !== null) {
-            File::copy($downloadPath, $backupPath);
+        $backups = [];
+        foreach (glob($downloadsDir.DIRECTORY_SEPARATOR.'pikit*.apk') ?: [] as $existing) {
+            $backup = $existing.'.bak';
+            File::move($existing, $backup);
+            $backups[] = [$existing, $backup];
         }
 
-        File::ensureDirectoryExists(dirname($downloadPath));
-        File::put($downloadPath, 'test-apk');
+        $versionedPath = $downloadsDir.DIRECTORY_SEPARATOR.'pikit-v1.0.15.apk';
+        File::put($versionedPath, 'test-apk');
 
         try {
+            $this->get('/downloads/pikit-v1.0.15.apk')
+                ->assertOk()
+                ->assertDownload('pikit-v1.0.15.apk');
+
             $this->get('/downloads/pikit.apk')
                 ->assertOk()
-                ->assertDownload('pikit.apk');
+                ->assertDownload('pikit-v1.0.15.apk');
 
             $this->get('/downloads/pikit-p2.apk')
                 ->assertOk()
-                ->assertDownload('pikit-p2.apk');
+                ->assertDownload('pikit-v1.0.15.apk');
         } finally {
-            if ($hadExistingApk && $backupPath !== null && File::exists($backupPath)) {
-                File::move($backupPath, $downloadPath);
-            } else {
-                File::delete($downloadPath);
+            File::delete($versionedPath);
+            foreach ($backups as [$original, $backup]) {
+                if (File::exists($backup)) {
+                    File::move($backup, $original);
+                }
             }
         }
     }
