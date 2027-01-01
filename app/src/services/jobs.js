@@ -75,8 +75,8 @@ export const jobsService = {
   /**
    * Get full details of a specific job (timeline, rider, PIN, photos).
    */
-  async getJob(id) {
-    return request(`/jobs/${id}`);
+  async getJob(id, requestOptions = {}) {
+    return request(`/jobs/${id}`, requestOptions);
   },
 
   /**

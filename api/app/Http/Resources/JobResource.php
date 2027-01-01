@@ -25,7 +25,12 @@ class JobResource extends JsonResource
                 'phone' => $this->customer->phone,
             ]),
             'rider_id' => $this->rider_id,
-            'rider' => new UserResource($this->whenLoaded('rider')),
+            'rider' => $this->whenLoaded('rider', fn () => [
+                'id' => $this->rider->id,
+                'name' => $this->rider->name,
+                'phone' => $this->rider->phone,
+                'avatar_url' => $this->rider->profilePhotoUrl(),
+            ]),
             'depot' => new DepotResource($this->whenLoaded('depot')),
             'speed_tier' => new SpeedTierResource($this->whenLoaded('speedTier')),
             'size_tier' => new SizeTierResource($this->whenLoaded('sizeTier')),

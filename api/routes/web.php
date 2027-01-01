@@ -11,6 +11,7 @@ use App\Http\Controllers\Admin\AdminNotificationController;
 use App\Http\Controllers\Admin\AdminPageController;
 use App\Http\Controllers\Admin\AdminRefundDetailsController;
 use App\Http\Controllers\Admin\AdminRiderController;
+use App\Http\Controllers\Admin\AdminSystemMonitorController;
 use App\Http\Controllers\Admin\AdminTotpController;
 use App\Http\Controllers\Admin\AdminWebAuthnController;
 use App\Http\Controllers\Admin\AppContentController;
@@ -19,6 +20,7 @@ use App\Http\Controllers\AppDownloadController;
 use App\Http\Controllers\FrontendController;
 use App\Http\Controllers\LandingPageController;
 use App\Http\Controllers\PaymentCallbackController;
+use App\Http\Middleware\EnforceAdminIdleTimeout;
 use App\Http\Middleware\EnsureAdmin;
 use Illuminate\Support\Facades\Route;
 
@@ -36,7 +38,7 @@ Route::get('/admin/branding-assets/{kind}', BrandingAssetController::class)
     ->whereIn('kind', ['icon', 'favicon'])
     ->name('admin.branding.assets');
 
-Route::middleware(['auth', EnsureAdmin::class])->prefix('admin')->group(function () {
+Route::middleware(['auth', EnsureAdmin::class, EnforceAdminIdleTimeout::class])->prefix('admin')->group(function () {
     Route::get('/api/sections/{section}', [AdminDataController::class, 'index'])->name('admin.api.sections');
     Route::get('/api/dashboard/activity', [AdminDataController::class, 'dashboardActivity'])
         ->name('admin.api.dashboard.activity');
@@ -87,6 +89,15 @@ Route::middleware(['auth', EnsureAdmin::class])->prefix('admin')->group(function
         ->where('record', '[0-9]+')
         ->name('admin.api.actions');
     Route::get('/api/admin-security', [AdminWebAuthnController::class, 'status'])->name('admin.api.security.status');
+    Route::post('/api/admin-security/session-timeouts', [AdminSystemMonitorController::class, 'updateSessionTimeouts'])
+        ->middleware('throttle:10,1')
+        ->name('admin.api.security.session-timeouts');
+    Route::get('/api/system-monitor', [AdminSystemMonitorController::class, 'show'])
+        ->name('admin.api.system-monitor.show');
+    Route::post('/api/system-monitor/maintenance/{action}', [AdminSystemMonitorController::class, 'maintenance'])
+        ->whereIn('action', ['prune-stale-tokens', 'clear-app-cache', 'trim-logs'])
+        ->middleware('throttle:5,1')
+        ->name('admin.api.system-monitor.maintenance');
     Route::get('/api/admin-security/totp/status', [AdminTotpController::class, 'status'])->name('admin.api.security.totp.status');
     Route::post('/api/admin-security/totp/setup', [AdminTotpController::class, 'setup'])
         ->middleware('throttle:5,1')
@@ -180,6 +191,7 @@ Route::middleware(['auth', EnsureAdmin::class])->prefix('admin')->group(function
             'broadcasts',
             'kyc',
             'admin-security',
+            'system-monitor',
         ])
         ->name('admin.section');
 });

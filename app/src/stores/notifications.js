@@ -68,11 +68,11 @@ export const useNotificationsStore = defineStore('notifications', () => {
     saveSurfacedIds([...new Set(merged)]);
   }
 
-  async function fetchNotifications() {
+  async function fetchNotifications(requestOptions = {}) {
     isLoading.value = true;
     error.value = '';
     try {
-      const response = await api.get('/me/notifications');
+      const response = await api.get('/me/notifications', requestOptions);
       notifications.value = response.notifications;
       unreadCount.value = response.unread_count;
       surfaceNewAndroidNotifications(response.notifications).catch(() => {});

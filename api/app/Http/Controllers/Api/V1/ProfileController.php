@@ -23,7 +23,10 @@ class ProfileController extends Controller
      */
     public function show(Request $request): UserResource
     {
-        return new UserResource($request->user());
+        $user = $request->user();
+        $user->loadMissing('riderProfile:id,user_id,status,is_available');
+
+        return new UserResource($user);
     }
 
     public function reverifyEmail(

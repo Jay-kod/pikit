@@ -1,8 +1,8 @@
 import { api } from './api';
 
 export const riderService = {
-  getProfile() {
-    return api.get('/rider/profile');
+  getProfile(requestOptions = {}) {
+    return api.get('/rider/profile', requestOptions);
   },
 
   apply(formData) {
@@ -13,13 +13,13 @@ export const riderService = {
     return api.patch('/rider/availability', { is_available: Boolean(isAvailable) });
   },
 
-  listJobs(scope = 'active') {
+  listJobs(scope = 'active', requestOptions = {}) {
     const query = encodeURIComponent(scope);
-    return api.get(`/rider/jobs?scope=${query}`);
+    return api.get(`/rider/jobs?scope=${query}`, requestOptions);
   },
 
-  getJob(jobId) {
-    return api.get(`/rider/jobs/${jobId}`);
+  getJob(jobId, requestOptions = {}) {
+    return api.get(`/rider/jobs/${jobId}`, requestOptions);
   },
 
   updateStatus(jobId, status, note = null) {

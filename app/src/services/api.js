@@ -37,6 +37,7 @@ export async function request(endpoint, options = {}) {
   const headers = {
     'Accept': 'application/json',
     ...(token ? { 'Authorization': `Bearer ${token}` } : {}),
+    ...(options.backgroundPoll ? { 'X-Pikit-Background-Poll': '1' } : {}),
     ...(options.headers || {}),
   };
   const isFormData = typeof FormData !== 'undefined' && options.body instanceof FormData;
@@ -47,7 +48,7 @@ export async function request(endpoint, options = {}) {
   const timeoutMs = Number.isFinite(Number(options.timeoutMs))
     ? Math.max(1000, Number(options.timeoutMs))
     : (isFormData ? 60000 : 20000);
-  const { timeoutMs: _ignoredTimeoutMs, signal: externalSignal, ...fetchOptions } = options;
+  const { timeoutMs: _ignoredTimeoutMs, backgroundPoll: _ignoredBackgroundPoll, signal: externalSignal, ...fetchOptions } = options;
   const controller = new AbortController();
   let timedOut = false;
 
@@ -95,6 +96,10 @@ export async function request(endpoint, options = {}) {
         });
       }
 
+      if (response.status === 401 && data?.code === 'session_timeout') {
+        globalThis.dispatchEvent?.(new CustomEvent('pikit:session-timeout'));
+      }
+
       throw new ApiError(
         errorMessage,
         response.status,
@@ -112,6 +117,10 @@ export async function request(endpoint, options = {}) {
     }
 
     if (timedOut) {
+      if (response.status === 401 && data?.code === 'session_timeout') {
+        globalThis.dispatchEvent?.(new CustomEvent('pikit:session-timeout'));
+      }
+
       throw new ApiError(
         `${method} ${requestTarget} timed out after ${Math.round(timeoutMs / 1000)}s. Check your internet connection and try again.`,
         0,

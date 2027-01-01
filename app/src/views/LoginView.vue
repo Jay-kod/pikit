@@ -94,6 +94,10 @@
         You are offline. Reconnect to sign in or create an account.
       </div>
 
+      <div v-if="timeoutNotice" class="mb-4 rounded-xl border border-amber-200 bg-amber-50 p-4 text-xs leading-relaxed text-amber-900 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-200" role="status">
+        {{ timeoutNotice }}
+      </div>
+
       <div v-if="successMessage" class="mb-4 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-xs leading-relaxed text-emerald-900 dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-200" role="status">
         {{ successMessage }}
       </div>
@@ -273,6 +277,19 @@
           <span>{{ loadingAction === 'google' ? 'Signing in...' : 'Continue with Google' }}</span>
         </button>
 
+        <button
+          v-if="authStore.canUseBiometricUnlock"
+          type="button"
+          :disabled="isLoading || isOffline"
+          class="mt-3 flex min-h-12 w-full items-center justify-center gap-2.5 rounded-xl border border-emerald-200 bg-emerald-50/70 px-4 py-3 text-sm font-bold text-emerald-800 transition hover:bg-emerald-100/70 disabled:cursor-not-allowed disabled:opacity-50 dark:border-emerald-800/70 dark:bg-emerald-950/40 dark:text-emerald-200 dark:hover:bg-emerald-950/70"
+          @click="handleBiometricSignIn"
+        >
+          <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M12 11c0 3.517-1.009 6.799-2.753 9.571m-3.44-2.04l.054-.09A13.916 13.916 0 008 11a4 4 0 118 0c0 1.017-.07 2.019-.203 3m-2.118 6.844A21.88 21.88 0 0015.171 17m3.839 1.132c.645-2.266.99-4.659.99-7.132A8 8 0 008 4.07M3 15.364c.64-1.319 1-2.8 1-4.364 0-1.457.39-2.823 1.07-4" />
+          </svg>
+          <span>{{ loadingAction === 'biometric' ? 'Verifying fingerprint...' : 'Unlock with Fingerprint' }}</span>
+        </button>
+
         <button v-if="showTestLogin" type="button" :disabled="isLoading || isOffline" class="mt-3 min-h-12 w-full rounded-xl bg-emerald-900 px-4 py-3 text-sm font-bold text-white disabled:cursor-not-allowed disabled:opacity-50" @click="handleTestLogin">
           {{ loadingAction === 'test' ? 'Signing in...' : 'Continue with test account' }}
         </button>
@@ -310,6 +327,11 @@ const rememberMe = ref(false);
 const registrationConsent = ref(false);
 const showFullRegistrationConsent = ref(false);
 const successMessage = ref(route.query.verified === '1' ? 'Your email has been verified. You can now sign in.' : route.query.reset === '1' ? 'Your password has been reset. You can now sign in.' : '');
+const timeoutNotice = computed(() => (
+  route.query.timeout === '1'
+    ? 'Your session timed out due to inactivity. Please sign in again to continue.'
+    : ''
+));
 const form = reactive({
   name: '',
   email: '',
@@ -416,6 +438,29 @@ async function handleGoogleSignIn() {
   await signIn(() => authStore.loginWithGoogle(rememberMe.value), 'google');
 }
 
+async function handleBiometricSignIn() {
+  isLoading.value = true;
+  loadingAction.value = 'biometric';
+  errorMessage.value = '';
+  successMessage.value = '';
+
+  try {
+    await authStore.restoreBiometricSession();
+    await authStore.fetchUser();
+    if (!authStore.isProfileComplete) {
+      await router.replace({ name: 'profile-completion' });
+    } else {
+      await router.replace({ name: authStore.isRider ? 'rider-home' : 'home' });
+    }
+  } catch (error) {
+    await authStore.lockSessionForTimeout();
+    errorMessage.value = error?.message || 'Fingerprint unlock failed or expired. Please sign in with email or Google.';
+  } finally {
+    isLoading.value = false;
+    loadingAction.value = null;
+  }
+}
+
 async function handleTestLogin() {
   await signIn(() => authStore.loginWithTestCustomer(rememberMe.value), 'test');
 }
@@ -435,8 +480,6 @@ async function signIn(authenticate, method) {
 
     if (!result.is_profile_complete) {
       await router.replace({ name: 'profile-completion' });
-    } else if (!authStore.isBiometricPromptCompleted) {
-      await router.replace({ name: 'biometric-prompt' });
     } else {
       await router.replace({ name: authStore.isRider ? 'rider-home' : 'home' });
     }

@@ -33,6 +33,7 @@ export const useAuthStore = defineStore('auth', () => {
   );
   const riderStatus = computed(() => user.value?.rider_status || null);
   const isAdmin = computed(() => user.value?.role === 'admin');
+  const canUseBiometricUnlock = computed(() => Capacitor.isNativePlatform() && isBiometricEnabled.value);
 
   function setToken(newToken, rememberMe = false) {
     token.value = newToken;
@@ -40,15 +41,12 @@ export const useAuthStore = defineStore('auth', () => {
     sessionStorage.removeItem('pikit_token');
 
     if (newToken) {
-      if (Capacitor.isNativePlatform() && isBiometricEnabled.value) {
-        // Keep token out of plain localStorage when biometric lock is active.
-        sessionStorage.setItem('pikit_token', newToken);
-        authService.saveSecureToken(newToken).catch(() => {});
-        return;
-      }
-
       const storage = rememberMe ? localStorage : sessionStorage;
       storage.setItem('pikit_token', newToken);
+
+      if (Capacitor.isNativePlatform() && isBiometricEnabled.value) {
+        authService.saveSecureToken(newToken).catch(() => {});
+      }
     }
   }
 
@@ -111,14 +109,25 @@ export const useAuthStore = defineStore('auth', () => {
   }
 
   async function restoreBiometricSession() {
-    if (!Capacitor.isNativePlatform() || !isBiometricEnabled.value) return false;
+    if (!Capacitor.isNativePlatform() || !isBiometricEnabled.value) {
+      throw new Error('Fingerprint unlock is not enabled on this device.');
+    }
     await authService.promptBiometricUnlock();
     const stored = await authService.getSecureToken();
-    if (!stored) return false;
+    if (!stored) {
+      throw new Error('No saved fingerprint session found. Please sign in with your email or Google account.');
+    }
     token.value = stored;
     localStorage.removeItem('pikit_token');
     sessionStorage.setItem('pikit_token', stored);
     return true;
+  }
+
+  async function lockSessionForTimeout() {
+    clearPendingEmailVerification();
+    setToken(null);
+    setUser(null);
+    await authService.clearSecureToken();
   }
 
   async function fetchUser() {
@@ -263,6 +272,7 @@ export const useAuthStore = defineStore('auth', () => {
     isRider,
     riderStatus,
     isAdmin,
+    canUseBiometricUnlock,
     setToken,
     setUser,
     setPendingEmailVerification,
@@ -272,6 +282,7 @@ export const useAuthStore = defineStore('auth', () => {
     enableBiometricLock,
     disableBiometricLock,
     restoreBiometricSession,
+    lockSessionForTimeout,
     fetchUser,
     loginWithGoogle,
     loginWithEmail,

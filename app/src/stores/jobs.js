@@ -132,12 +132,12 @@ export const useJobsStore = defineStore('jobs', {
       this.jobDrafts = this.jobDrafts.filter((draft) => draft.id !== id);
     },
 
-    async fetchJob(id) {
+    async fetchJob(id, requestOptions = {}) {
       this.isLoading = true;
       this.error = null;
 
       try {
-        const res = await jobsService.getJob(id);
+        const res = await jobsService.getJob(id, requestOptions);
         this.currentJob = res.data || res;
         return this.currentJob;
       } catch (err) {

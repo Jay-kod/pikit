@@ -13,6 +13,7 @@ const themeStore = useThemeStore();
 const themeError = ref('');
 let liveStatusInterval = null;
 let isRefreshingLiveStatus = false;
+let lastUserSyncedAt = 0;
 const nextThemeMode = computed(() => ({
   Light: 'Night',
   Night: 'Device',
@@ -79,26 +80,40 @@ function cycleTheme() {
   }
 }
 
-async function refreshLiveStatus() {
-  if (!authStore.isAuthenticated || isRefreshingLiveStatus || document.hidden) return;
+async function refreshLiveStatus({ backgroundPoll = true, includeUser = false } = {}) {
+  if (!authStore.isAuthenticated || isRefreshingLiveStatus || document.hidden || !navigator.onLine) return;
   isRefreshingLiveStatus = true;
-  const [userResult] = await Promise.allSettled([
-    authStore.fetchUser(),
-    notificationsStore.fetchNotifications(),
-  ]);
-  if (userResult.status === 'rejected' && userResult.reason?.status === 401) {
-    router.replace({ name: 'login' });
+  try {
+    const requestOptions = backgroundPoll ? { backgroundPoll: true } : {};
+    const shouldRefreshUser = includeUser || (Date.now() - lastUserSyncedAt >= 60000);
+
+    if (shouldRefreshUser) {
+      const [userResult] = await Promise.allSettled([
+        authStore.fetchUser(),
+        notificationsStore.fetchNotifications(requestOptions),
+      ]);
+      if (userResult.status === 'fulfilled') {
+        lastUserSyncedAt = Date.now();
+      } else if (userResult.status === 'rejected' && userResult.reason?.status === 401) {
+        router.replace({ name: 'login' });
+      }
+    } else {
+      await notificationsStore.fetchNotifications(requestOptions);
+    }
+  } finally {
+    isRefreshingLiveStatus = false;
   }
-  isRefreshingLiveStatus = false;
 }
 
 function refreshWhenVisible() {
-  if (!document.hidden) refreshLiveStatus();
+  if (!document.hidden && navigator.onLine) {
+    refreshLiveStatus({ backgroundPoll: true, includeUser: true });
+  }
 }
 
 onMounted(() => {
-  refreshLiveStatus();
-  liveStatusInterval = window.setInterval(refreshLiveStatus, 30000);
+  refreshLiveStatus({ backgroundPoll: true, includeUser: false });
+  liveStatusInterval = window.setInterval(() => refreshLiveStatus({ backgroundPoll: true, includeUser: false }), 45000);
   document.addEventListener('visibilitychange', refreshWhenVisible);
 });
 

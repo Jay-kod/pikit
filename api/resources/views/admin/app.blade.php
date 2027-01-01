@@ -14,6 +14,7 @@
         id="admin-app"
         data-section="{{ $adminSection ?? 'login' }}"
         data-local="{{ app()->environment('local') ? '1' : '0' }}"
+        data-session-timeout-minutes="{{ auth()->check() ? app(\App\Services\Security\SessionTimeoutService::class)->forRole(\App\Enums\UserRole::ADMIN) : '' }}"
         data-project-icon-url="/admin/branding-assets/icon"
         data-user="{{ auth()->user() ? json_encode(auth()->user()->only(['id', 'name', 'email'])) : '' }}"
         data-errors="{{ json_encode($errors->all()) }}"

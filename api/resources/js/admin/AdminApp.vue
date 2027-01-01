@@ -10,6 +10,7 @@ import DeliveryPointsMap from './DeliveryPointsMap.vue';
 import EmailApiSettings from './EmailApiSettings.vue';
 import ServiceAreaEditor from './ServiceAreaEditor.vue';
 import ServiceAreaOverview from './ServiceAreaOverview.vue';
+import SystemMonitor from './SystemMonitor.vue';
 import { testGoogleMapsBrowserKey } from './googleMapsKeyTest.js';
 import { NIGERIAN_CITIES_BY_STATE, NIGERIAN_STATES } from './nigeriaLocationOptions.js';
 
@@ -22,6 +23,19 @@ const demoEmail = root?.dataset.demoEmail || '';
 const demoPassword = root?.dataset.demoPassword || '';
 const csrfToken = document.querySelector('meta[name="csrf-token"]')?.content || '';
 const initialEmail = new URLSearchParams(window.location.search).get('email') || '';
+const isSessionTimedOutNotice = new URLSearchParams(window.location.search).get('timeout') === '1';
+const adminSessionTimeoutMinutes = ref(Math.max(5, Number(root?.dataset.sessionTimeoutMinutes || 15) || 15));
+const adminIdleWarningSeconds = ref(0);
+const adminIdleRefreshing = ref(false);
+const sessionTimeoutForm = reactive({
+    admin_minutes: adminSessionTimeoutMinutes.value,
+    customer_minutes: 30,
+    rider_minutes: 60,
+});
+const sessionTimeoutsSaving = ref(false);
+const ADMIN_LAST_ACTIVE_KEY = 'pikit_admin_last_activity_at';
+let adminIdleTimer = null;
+let adminLastRecordedAt = 0;
 const projectIconUrl = ref(root?.dataset.projectIconUrl || '/admin/branding-assets/icon');
 const faviconUrl = ref('/admin/branding-assets/favicon');
 const theme = ref(localStorage.getItem('pikit-admin-theme') || 'dark');
@@ -214,7 +228,8 @@ const navigation = [
     ] },
     { group: 'Administration', items: [
         { id: 'admins', label: 'Team access', hint: 'Administrator accounts & roles', keywords: 'staff team' },
-        { id: 'admin-security', label: 'Security', hint: '2FA Authenticator & passkeys', keywords: 'totp 2fa auth' },
+        { id: 'admin-security', label: 'Security', hint: '2FA Authenticator & session timeouts', keywords: 'totp 2fa auth timeout idle' },
+        { id: 'system-monitor', label: 'System monitor', hint: 'VPS disk space, RAM, DB & API speed', keywords: 'vps server storage disk cpu memory performance health' },
         { id: 'audit-logs', label: 'Audit log', hint: 'History of admin changes', keywords: 'trail logs' },
     ] },
 ];
@@ -261,7 +276,8 @@ const sectionDescription = computed(() => ({
     admins: 'Manage administrator access.',
     broadcasts: 'Send app release alerts and announcements to customers and riders.',
     kyc: 'Review customer government ID checks and rider onboarding clearances separately.',
-    'admin-security': 'Manage Google Authenticator for serious administrative actions.',
+    'admin-security': 'Manage Google Authenticator and role-based idle session timeouts.',
+    'system-monitor': 'Inspect host disk space, memory headroom, database tables, and API latency.',
     'audit-logs': 'A read-only record of administrative changes.',
 }[currentSection.value] || 'Review live operations data.'));
 const actionFields = computed(() => modal.value?.fields || []);
@@ -569,7 +585,7 @@ function readPageFromLocation() {
 
 function refreshLiveDataWhenVisible() {
     if (document.hidden || isLogin.value) return;
-    refreshAdminUnreadCount();
+    refreshAdminUnreadCount({ background: true });
     if (modal.value || depotEditor.value || kycReview.value || kycReviewLoading.value || depotMapEditing.value) {
         return;
     }
@@ -584,10 +600,13 @@ function refreshLiveDataWhenVisible() {
     }
 }
 
-async function refreshAdminUnreadCount() {
+async function refreshAdminUnreadCount({ background = false } = {}) {
     if (isLogin.value || document.hidden) return;
     try {
-        const response = await requestJson('/admin/api/notifications/unread-count', { cache: 'no-store' });
+        const response = await requestJson('/admin/api/notifications/unread-count', {
+            cache: 'no-store',
+            headers: background ? { 'X-Pikit-Background-Poll': '1' } : {},
+        });
         adminNotificationUnreadCount.value = Number(response.unread_count) || 0;
         if (response.unassigned_jobs_count !== undefined && response.unassigned_jobs_count !== null) {
             adminUnassignedJobsCount.value = Number(response.unassigned_jobs_count) || 0;
@@ -609,6 +628,9 @@ async function requestJson(url, options = {}) {
     const response = await fetch(url, { credentials: 'same-origin', ...options, headers });
     const payload = await response.json().catch(() => ({}));
     if (!response.ok) {
+        if (response.status === 401 && payload?.code === 'session_timeout') {
+            window.location.href = '/admin/login?timeout=1';
+        }
         const validation = payload.errors ? Object.values(payload.errors).flat().join(' ') : '';
         const error = new Error(validation || payload.message || `Request failed (${response.status}).`);
         error.validationErrors = payload.errors || {};
@@ -719,10 +741,17 @@ async function loadSection(options = {}) {
             params = buildNotificationQueryParams();
         }
         const suffix = params.toString() ? `?${params.toString()}` : '';
-        const response = await requestJson(`/admin/api/sections/${encodeURIComponent(requestedSection)}${suffix}`, { cache: 'no-store' });
+        const response = await requestJson(`/admin/api/sections/${encodeURIComponent(requestedSection)}${suffix}`, {
+            cache: 'no-store',
+            headers: silent ? { 'X-Pikit-Background-Poll': '1' } : {},
+        });
         if (currentSection.value !== requestedSection) return null;
 
         pageData.value = response;
+        if (requestedSection === 'admin-security' && response.session_timeouts) {
+            Object.assign(sessionTimeoutForm, response.session_timeouts);
+            adminSessionTimeoutMinutes.value = Number(response.session_timeouts.admin_minutes || 15);
+        }
         lastSyncedAt.value = new Date();
         if (requestedSection === 'dashboard') {
             if (response.metrics?.[3]?.value !== undefined && response.metrics?.[3]?.value !== null) {
@@ -2257,6 +2286,101 @@ watch(() => currentSection.value, (section, previousSection) => {
     if (!isLogin.value) loadSection();
 });
 
+async function saveSessionTimeouts() {
+    errorMessage.value = '';
+    successMessage.value = '';
+    sessionTimeoutsSaving.value = true;
+    try {
+        const response = await requestJson('/admin/api/admin-security/session-timeouts', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                admin_minutes: Number(sessionTimeoutForm.admin_minutes),
+                customer_minutes: Number(sessionTimeoutForm.customer_minutes),
+                rider_minutes: Number(sessionTimeoutForm.rider_minutes),
+            }),
+        });
+        if (response.session_timeouts) {
+            Object.assign(sessionTimeoutForm, response.session_timeouts);
+            adminSessionTimeoutMinutes.value = Number(response.session_timeouts.admin_minutes || 15);
+        }
+        recordAdminActivity(true);
+        successMessage.value = response.message || 'Session idle timeouts saved.';
+    } catch (error) {
+        errorMessage.value = error.message || 'Could not update session timeouts.';
+    } finally {
+        sessionTimeoutsSaving.value = false;
+    }
+}
+
+function readAdminLastActivity() {
+    try {
+        const parsed = Number(sessionStorage.getItem(ADMIN_LAST_ACTIVE_KEY));
+        return Number.isFinite(parsed) && parsed > 0 ? parsed : (adminLastRecordedAt || Date.now());
+    } catch {
+        return adminLastRecordedAt || Date.now();
+    }
+}
+
+function recordAdminActivity(force = false) {
+    if (isLogin.value) return;
+    if (adminIdleWarningSeconds.value > 0 && !force) return;
+    const now = Date.now();
+    if (!force && now - adminLastRecordedAt < 10000) return;
+    adminLastRecordedAt = now;
+    try {
+        sessionStorage.setItem(ADMIN_LAST_ACTIVE_KEY, String(now));
+    } catch {
+        // Ignore storage errors
+    }
+    if (force) adminIdleWarningSeconds.value = 0;
+}
+
+async function expireAdminSession() {
+    adminIdleWarningSeconds.value = 0;
+    try {
+        sessionStorage.removeItem(ADMIN_LAST_ACTIVE_KEY);
+    } catch {
+        // Ignore storage errors
+    }
+    const form = document.createElement('form');
+    form.method = 'POST';
+    form.action = '/admin/logout';
+    const tokenInput = document.createElement('input');
+    tokenInput.type = 'hidden';
+    tokenInput.name = '_token';
+    tokenInput.value = csrfToken;
+    form.appendChild(tokenInput);
+    document.body.appendChild(form);
+    form.submit();
+}
+
+function evaluateAdminIdleTimeout() {
+    if (isLogin.value) {
+        adminIdleWarningSeconds.value = 0;
+        return;
+    }
+    const timeoutMs = adminSessionTimeoutMinutes.value * 60 * 1000;
+    const remainingMs = timeoutMs - (Date.now() - readAdminLastActivity());
+    if (remainingMs <= 0) {
+        expireAdminSession();
+        return;
+    }
+    const secs = Math.ceil(remainingMs / 1000);
+    adminIdleWarningSeconds.value = secs <= 60 ? secs : 0;
+}
+
+async function stayAdminSignedIn() {
+    if (adminIdleRefreshing.value) return;
+    adminIdleRefreshing.value = true;
+    try {
+        await refreshAdminUnreadCount({ background: false });
+        recordAdminActivity(true);
+    } finally {
+        adminIdleRefreshing.value = false;
+    }
+}
+
 onMounted(() => {
     setTheme(theme.value);
     window.addEventListener('popstate', readPageFromLocation);
@@ -2264,8 +2388,13 @@ onMounted(() => {
     document.addEventListener('visibilitychange', refreshLiveDataWhenVisible);
     document.addEventListener('pointerdown', closeKycStatusDropdownOnOutsidePointer);
     if (!isLogin.value) {
+        recordAdminActivity(true);
+        window.addEventListener('pointerdown', () => recordAdminActivity(false), { passive: true });
+        window.addEventListener('keydown', () => recordAdminActivity(false), { passive: true });
+        window.addEventListener('scroll', () => recordAdminActivity(false), { passive: true });
+        adminIdleTimer = window.setInterval(evaluateAdminIdleTimeout, 1000);
         refreshLiveDataWhenVisible();
-        liveRefreshInterval = window.setInterval(refreshLiveDataWhenVisible, 15000);
+        liveRefreshInterval = window.setInterval(refreshLiveDataWhenVisible, 30000);
     }
     if (!isLogin.value) loadSection();
 });
@@ -2276,6 +2405,7 @@ onUnmounted(() => {
     document.removeEventListener('visibilitychange', refreshLiveDataWhenVisible);
     document.removeEventListener('pointerdown', closeKycStatusDropdownOnOutsidePointer);
     if (liveRefreshInterval) window.clearInterval(liveRefreshInterval);
+    if (adminIdleTimer) window.clearInterval(adminIdleTimer);
     if (kycDocumentUrl.value) URL.revokeObjectURL(kycDocumentUrl.value);
 });
 </script>
@@ -2310,6 +2440,10 @@ onUnmounted(() => {
                     <p class="admin-kicker">Welcome back</p>
                     <h2>Sign in to Pikit</h2>
                     <p class="admin-muted">Use your administrator account to continue.</p>
+                </div>
+                <div v-if="isSessionTimedOutNotice" class="login-error" role="status">
+                    <span aria-hidden="true">⏱</span>
+                    <span>Your admin session timed out due to inactivity. Sign in again to continue.</span>
                 </div>
                 <div v-if="errorsFromServer.length" class="login-error" role="alert">
                     <span aria-hidden="true">!</span>
@@ -3078,6 +3212,13 @@ onUnmounted(() => {
                     </div>
                 </section>
 
+                <SystemMonitor
+                    v-else-if="currentSection === 'system-monitor' && pageData"
+                    :data="pageData"
+                    :csrf-token="csrfToken"
+                    @updated="pageData = $event"
+                />
+
                 <section v-else-if="currentSection === 'admin-security' && pageData" class="page-stack">
                     <div class="page-heading-row">
                         <div>
@@ -3221,6 +3362,37 @@ onUnmounted(() => {
                             </div>
                         </aside>
                     </div>
+
+                    <article class="admin-card admin-security-card" style="margin-top: 1rem;">
+                        <div class="admin-security-card-heading">
+                            <div>
+                                <p class="admin-kicker">Session Protection</p>
+                                <h2>Role-based idle timeouts</h2>
+                            </div>
+                        </div>
+                        <p class="admin-security-description">
+                            Automatically lock inactive sessions across Admin, Customer, and Rider portals. Silent background refreshes do not extend idle timers.
+                        </p>
+                        <div class="admin-timeout-grid">
+                            <div class="modal-field">
+                                <label class="field-label" for="timeout-admin-min">Admin console (5–240 min)</label>
+                                <input id="timeout-admin-min" v-model.number="sessionTimeoutForm.admin_minutes" type="number" min="5" max="240" class="admin-input">
+                            </div>
+                            <div class="modal-field">
+                                <label class="field-label" for="timeout-customer-min">Customer app (5–480 min)</label>
+                                <input id="timeout-customer-min" v-model.number="sessionTimeoutForm.customer_minutes" type="number" min="5" max="480" class="admin-input">
+                            </div>
+                            <div class="modal-field">
+                                <label class="field-label" for="timeout-rider-min">Rider app (10–720 min)</label>
+                                <input id="timeout-rider-min" v-model.number="sessionTimeoutForm.rider_minutes" type="number" min="10" max="720" class="admin-input">
+                            </div>
+                        </div>
+                        <div class="admin-security-actions">
+                            <button type="button" class="admin-button admin-button-primary" :disabled="sessionTimeoutsSaving" @click="saveSessionTimeouts">
+                                {{ sessionTimeoutsSaving ? 'Saving…' : 'Save session timeouts' }}
+                            </button>
+                        </div>
+                    </article>
                 </section>
 
                 <section v-else-if="currentSection === 'kyc' && pageData" class="page-stack kyc-queue-page" aria-labelledby="kyc-queue-title">
@@ -4122,6 +4294,24 @@ onUnmounted(() => {
             </section>
         </div>
 
+        <div v-if="adminIdleWarningSeconds > 0" class="admin-modal-backdrop">
+            <section class="admin-modal admin-panel" role="alertdialog" aria-modal="true" aria-label="Admin session timing out">
+                <div class="modal-heading">
+                    <div>
+                        <p class="admin-kicker">Idle timeout warning</p>
+                        <h2>Session expiring in {{ adminIdleWarningSeconds }}s</h2>
+                    </div>
+                </div>
+                <p class="admin-muted">No recent activity was detected. Choose Stay signed in to keep working or sign out now.</p>
+                <div class="admin-security-actions">
+                    <button type="button" class="admin-button" :disabled="adminIdleRefreshing" @click="expireAdminSession">Sign out now</button>
+                    <button type="button" class="admin-button admin-button-primary" :disabled="adminIdleRefreshing" @click="stayAdminSignedIn">
+                        {{ adminIdleRefreshing ? 'Refreshing…' : 'Stay signed in' }}
+                    </button>
+                </div>
+            </section>
+        </div>
+
         <AdminConfirmDialog />
     </div>
 </template>
@@ -4423,6 +4613,8 @@ onUnmounted(() => {
 .admin-totp-enrollment details p { overflow-wrap: anywhere; }
 .admin-totp-enrollment code { border-radius: .3rem; background: var(--admin-surface-raised); padding: .15rem .3rem; }
 .admin-security-note { margin: .8rem 0 0; font-size: .75rem; }
+.admin-timeout-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .85rem; margin-top: .85rem; }
+@media (max-width: 720px) { .admin-timeout-grid { grid-template-columns: 1fr; } }
 .kyc-queue-tools { padding: 1rem 1.1rem; }
 .kyc-queue-tools-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 1rem; }
 .kyc-queue-tools-heading h2 { margin: 0; font-size: .95rem; }

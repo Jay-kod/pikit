@@ -276,16 +276,16 @@ function configureKycProgressPolling() {
   }
 
   if (section.value === 'identity' && identity.value?.status === 'pending' && navigator.onLine) {
-    kycProgressInterval = window.setInterval(refreshKycProgress, 15000);
+    kycProgressInterval = window.setInterval(refreshKycProgress, 25000);
   }
 }
 
 async function refreshKycProgress() {
-  if (section.value !== 'identity' || identity.value?.status !== 'pending' || isLoading.value || kycProgressRefreshing) return;
+  if (document.hidden || !navigator.onLine || section.value !== 'identity' || identity.value?.status !== 'pending' || isLoading.value || kycProgressRefreshing) return;
 
   kycProgressRefreshing = true;
   try {
-    const response = await api.get('/me/kyc');
+    const response = await api.get('/me/kyc', { backgroundPoll: true });
     identity.value = response.submission;
     formError.value = '';
     if (identity.value?.status !== 'pending') configureKycProgressPolling();
@@ -771,7 +771,7 @@ async function setDeviceLock(enabled) {
 
   try {
     await authStore.enableBiometricLock();
-    successMessage.value = 'Biometric lock is on for this device only.';
+    successMessage.value = 'Fingerprint unlock is on. Tap Unlock with Fingerprint on the sign-in screen whenever you need it.';
   } catch (error) {
     formError.value = error.message || 'Could not enable biometric lock.';
   }
@@ -1357,8 +1357,8 @@ watch(section, () => {
 
         <section v-else-if="section === 'security'" class="space-y-4">
           <article class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900">
-            <h2 class="text-sm font-bold text-slate-900 dark:text-slate-100">Lock this device</h2>
-            <p class="mt-1 text-xs leading-relaxed text-slate-500 dark:text-slate-400">Biometric unlock protects this device only. It does not sign out or lock your other devices.</p>
+            <h2 class="text-sm font-bold text-slate-900 dark:text-slate-100">Fingerprint unlock (manual trigger)</h2>
+            <p class="mt-1 text-xs leading-relaxed text-slate-500 dark:text-slate-400">Optional on-device unlock. Pikit never prompts on app launch — tap Unlock with Fingerprint on the sign-in screen only when you want it.</p>
             <div class="mt-4 flex items-center justify-between gap-3"><span class="text-sm font-semibold text-slate-700 dark:text-slate-200">{{ authStore.isBiometricEnabled ? 'Biometric lock is on' : 'Biometric lock is off' }}</span><button type="button" class="rounded-xl px-4 py-2 text-xs font-bold text-white" :class="authStore.isBiometricEnabled ? 'bg-rose-700' : 'bg-emerald-700'" :disabled="isOffline" @click="setDeviceLock(!authStore.isBiometricEnabled)">{{ authStore.isBiometricEnabled ? 'Turn off' : 'Turn on' }}</button></div>
           </article>
           <article class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900">

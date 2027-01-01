@@ -4,6 +4,7 @@ use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use App\Http\Middleware\CanonicalizeAdminLoopbackHost;
+use App\Http\Middleware\RecordPerformanceMetrics;
 use Illuminate\Http\Request;
 
 return Application::configure(basePath: dirname(__DIR__))
@@ -16,6 +17,8 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->trustProxies(at: '*');
         $middleware->prependToGroup('web', CanonicalizeAdminLoopbackHost::class);
+        $middleware->appendToGroup('web', RecordPerformanceMetrics::class);
+        $middleware->appendToGroup('api', RecordPerformanceMetrics::class);
         $middleware->redirectGuestsTo(fn (Request $request): string => route('admin.login'));
     })
     ->withExceptions(function (Exceptions $exceptions): void {

@@ -5,6 +5,7 @@ namespace App\Http\Resources;
 use App\Enums\RiderStatus;
 use App\Enums\UserRole;
 use App\Enums\UserStatus;
+use App\Services\Security\SessionTimeoutService;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -59,6 +60,7 @@ class UserResource extends JsonResource
             'status' => $this->status instanceof UserStatus ? $this->status->value : (string) $this->status,
             'profile_completed_at' => $this->profile_completed_at?->toISOString(),
             'is_profile_complete' => $this->profile_completed_at !== null,
+            'session_timeout_minutes' => app(SessionTimeoutService::class)->forUser($this->resource),
             'created_at' => $this->created_at?->toISOString(),
         ];
     }

@@ -26,6 +26,7 @@ use App\Http\Controllers\Api\V1\RiderApplicationController;
 use App\Http\Controllers\Api\V1\RiderJobController;
 use App\Http\Controllers\Api\V1\SavedPlaceController;
 use App\Http\Controllers\AppContentAssetController;
+use App\Http\Middleware\EnforceApiIdleTimeout;
 use App\Http\Middleware\EnsureActiveUser;
 use App\Http\Middleware\EnsureApprovedCustomerKyc;
 use Illuminate\Support\Facades\Route;
@@ -97,7 +98,7 @@ Route::prefix('v1')->group(function () {
     });
 
     // Authenticated routes
-    Route::middleware(['auth:sanctum', EnsureActiveUser::class])->group(function () {
+    Route::middleware(['auth:sanctum', EnsureActiveUser::class, EnforceApiIdleTimeout::class])->group(function () {
         Route::post('auth/logout', [AuthController::class, 'logout']);
 
         Route::get('me', [ProfileController::class, 'show']);

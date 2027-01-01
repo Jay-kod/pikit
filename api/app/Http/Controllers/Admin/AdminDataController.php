@@ -28,8 +28,10 @@ use App\Services\Admin\AdminNotificationService;
 use App\Services\Admin\BroadcastAnnouncementService;
 use App\Services\Admin\DashboardMetrics;
 use App\Services\Admin\IntegrationHealthService;
+use App\Services\Admin\SystemMonitorService;
 use App\Services\AppContentService;
 use App\Services\Pricing\DeliveryAreaService;
+use App\Services\Security\SessionTimeoutService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -67,6 +69,7 @@ class AdminDataController
             'broadcasts',
             'kyc',
             'admin-security',
+            'system-monitor',
         ], true), 404);
 
         return response()->json(match ($section) {
@@ -95,7 +98,9 @@ class AdminDataController
             'admin-security' => [
                 'title' => 'Admin security',
                 'credential_count' => $request->user()->webauthnCredentials()->count(),
+                'session_timeouts' => app(SessionTimeoutService::class)->all(),
             ],
+            'system-monitor' => app(SystemMonitorService::class)->snapshot(),
         });
     }
 

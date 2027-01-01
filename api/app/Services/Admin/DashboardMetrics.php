@@ -13,6 +13,7 @@ use App\Models\Refund;
 use App\Models\Rider;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\Cache;
 
 class DashboardMetrics
 {
@@ -32,41 +33,43 @@ class DashboardMetrics
      */
     public function todayOperations(): array
     {
-        $start = CarbonImmutable::now()->startOfDay();
-        $end = CarbonImmutable::now()->endOfDay();
+        return Cache::remember('pikit:admin:metrics:today_ops', 15, function (): array {
+            $start = CarbonImmutable::now()->startOfDay();
+            $end = CarbonImmutable::now()->endOfDay();
 
-        return [
-            'revenue_today_kobo' => (int) Payment::query()
-                ->where('status', PaymentStatus::SUCCESS->value)
-                ->whereBetween('paid_at', [$start, $end])
-                ->sum('amount_kobo'),
-            'commission_today_kobo' => (int) Job::query()
-                ->whereHas('payments', fn (Builder $query): Builder => $query
+            return [
+                'revenue_today_kobo' => (int) Payment::query()
                     ->where('status', PaymentStatus::SUCCESS->value)
-                    ->whereBetween('paid_at', [$start, $end]))
-                ->sum('commission_kobo'),
-            'available_riders' => Rider::query()
-                ->where('status', RiderStatus::APPROVED->value)
-                ->where('is_available', true)
-                ->count(),
-            'paid_unassigned' => $this->unassignedPaidJobCount(),
-            'stuck_jobs' => Job::query()
-                ->where(function (Builder $query): void {
-                    $query->where(function (Builder $query): void {
-                        $query->where('status', JobStatus::AT_DEPOT->value)
-                            ->where('updated_at', '<=', now()->subHours(2));
-                    })->orWhere(function (Builder $query): void {
-                        $query->where('status', JobStatus::IN_TRANSIT->value)
-                            ->where('updated_at', '<=', now()->subHours(3));
-                    });
-                })
-                ->count(),
-            'failed_pickups' => Job::query()->where('status', JobStatus::FAILED_PICKUP->value)->count(),
-            'failed_deliveries' => Job::query()->where('status', JobStatus::FAILED_DELIVERY->value)->count(),
-            'open_disputes' => Dispute::query()->where('status', 'open')->count(),
-            'reported_installations' => AppInstallation::query()->count(),
-            'status_counts' => $this->statusCounts(),
-        ];
+                    ->whereBetween('paid_at', [$start, $end])
+                    ->sum('amount_kobo'),
+                'commission_today_kobo' => (int) Job::query()
+                    ->whereHas('payments', fn (Builder $query): Builder => $query
+                        ->where('status', PaymentStatus::SUCCESS->value)
+                        ->whereBetween('paid_at', [$start, $end]))
+                    ->sum('commission_kobo'),
+                'available_riders' => Rider::query()
+                    ->where('status', RiderStatus::APPROVED->value)
+                    ->where('is_available', true)
+                    ->count(),
+                'paid_unassigned' => $this->unassignedPaidJobCount(),
+                'stuck_jobs' => Job::query()
+                    ->where(function (Builder $query): void {
+                        $query->where(function (Builder $query): void {
+                            $query->where('status', JobStatus::AT_DEPOT->value)
+                                ->where('updated_at', '<=', now()->subHours(2));
+                        })->orWhere(function (Builder $query): void {
+                            $query->where('status', JobStatus::IN_TRANSIT->value)
+                                ->where('updated_at', '<=', now()->subHours(3));
+                        });
+                    })
+                    ->count(),
+                'failed_pickups' => Job::query()->where('status', JobStatus::FAILED_PICKUP->value)->count(),
+                'failed_deliveries' => Job::query()->where('status', JobStatus::FAILED_DELIVERY->value)->count(),
+                'open_disputes' => Dispute::query()->where('status', 'open')->count(),
+                'reported_installations' => AppInstallation::query()->count(),
+                'status_counts' => $this->statusCounts(),
+            ];
+        });
     }
 
     /**
@@ -97,23 +100,25 @@ class DashboardMetrics
      */
     public function overview(): array
     {
-        $currentEnd = CarbonImmutable::now()->endOfDay();
-        $currentStart = $currentEnd->startOfDay()->subDays(29);
-        $previousEnd = $currentStart->subSecond();
-        $previousStart = $currentStart->subDays(30);
+        return Cache::remember('pikit:admin:metrics:overview', 30, function (): array {
+            $currentEnd = CarbonImmutable::now()->endOfDay();
+            $currentStart = $currentEnd->startOfDay()->subDays(29);
+            $previousEnd = $currentStart->subSecond();
+            $previousStart = $currentStart->subDays(30);
 
-        return [
-            'collections' => $this->collectionsBetween($currentStart, $currentEnd),
-            'previous_collections' => $this->collectionsBetween($previousStart, $previousEnd),
-            'jobs' => $this->jobsCreatedBetween($currentStart, $currentEnd),
-            'previous_jobs' => $this->jobsCreatedBetween($previousStart, $previousEnd),
-            'average_payment' => $this->averagePaymentBetween($currentStart, $currentEnd),
-            'previous_average_payment' => $this->averagePaymentBetween($previousStart, $previousEnd),
-            'available_riders' => Rider::query()
-                ->where('status', RiderStatus::APPROVED->value)
-                ->where('is_available', true)
-                ->count(),
-        ];
+            return [
+                'collections' => $this->collectionsBetween($currentStart, $currentEnd),
+                'previous_collections' => $this->collectionsBetween($previousStart, $previousEnd),
+                'jobs' => $this->jobsCreatedBetween($currentStart, $currentEnd),
+                'previous_jobs' => $this->jobsCreatedBetween($previousStart, $previousEnd),
+                'average_payment' => $this->averagePaymentBetween($currentStart, $currentEnd),
+                'previous_average_payment' => $this->averagePaymentBetween($previousStart, $previousEnd),
+                'available_riders' => Rider::query()
+                    ->where('status', RiderStatus::APPROVED->value)
+                    ->where('is_available', true)
+                    ->count(),
+            ];
+        });
     }
 
     /**

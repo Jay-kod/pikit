@@ -60,10 +60,12 @@ async function loadDashboard(silent = false) {
     errorMessage.value = '';
   }
 
+  const requestOptions = silent ? { backgroundPoll: true } : {};
+
   try {
     await Promise.all([
-      riderStore.fetchProfile(),
-      riderStore.fetchJobs(activeScope.value),
+      riderStore.fetchProfile(requestOptions),
+      riderStore.fetchJobs(activeScope.value, requestOptions),
     ]);
     if (riderStore.profile?.status === 'approved' && authStore.user?.role !== 'rider') {
       authStore.fetchUser().catch(() => {});
@@ -130,7 +132,11 @@ onMounted(() => {
   window.addEventListener('offline', updateOnlineStatus);
   document.addEventListener('visibilitychange', handleVisibilityChange);
   loadDashboard();
-  pollingInterval = window.setInterval(() => loadDashboard(true), 15000);
+  pollingInterval = window.setInterval(() => {
+    if (!document.hidden && navigator.onLine && !isLoading.value && !isRefreshing.value) {
+      loadDashboard(true);
+    }
+  }, 25000);
 });
 
 onUnmounted(() => {

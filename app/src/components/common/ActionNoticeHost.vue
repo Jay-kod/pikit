@@ -16,26 +16,26 @@ watch(() => pendingNotice.value?.id, async (id) => {
 
 function cardClasses(status) {
   return {
-    pending: 'border-amber-200 bg-amber-50 text-amber-950 dark:border-amber-900 dark:bg-amber-950/90 dark:text-amber-100',
-    running: 'border-sky-200 bg-sky-50 text-sky-950 dark:border-sky-900 dark:bg-sky-950/90 dark:text-sky-100',
-    success: 'border-emerald-200 bg-emerald-50 text-emerald-950 dark:border-emerald-900 dark:bg-emerald-950/90 dark:text-emerald-100',
-    failure: 'border-rose-200 bg-rose-50 text-rose-950 dark:border-rose-900 dark:bg-rose-950/90 dark:text-rose-100',
-    warning: 'border-amber-200 bg-amber-50 text-amber-950 dark:border-amber-900 dark:bg-amber-950/90 dark:text-amber-100',
-    info: 'border-blue-200 bg-blue-50 text-blue-950 dark:border-blue-900 dark:bg-blue-950/90 dark:text-blue-100',
-    cancelled: 'border-slate-200 bg-slate-50 text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100',
-  }[status] || 'border-slate-200 bg-white text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100';
+    pending: 'border-amber-400/80 bg-gradient-to-r from-amber-100 to-amber-200/85 text-amber-950 shadow-amber-950/15 dark:border-amber-500/60 dark:from-amber-950 dark:to-amber-900/95 dark:text-amber-50 dark:shadow-black/50',
+    running: 'border-sky-400/80 bg-gradient-to-r from-sky-100 to-sky-200/85 text-sky-950 shadow-sky-950/15 dark:border-sky-500/60 dark:from-sky-950 dark:to-sky-900/95 dark:text-sky-50 dark:shadow-black/50',
+    success: 'border-emerald-400/80 bg-gradient-to-r from-emerald-100 to-emerald-200/85 text-emerald-950 shadow-emerald-950/15 dark:border-emerald-500/60 dark:from-emerald-950 dark:to-emerald-900/95 dark:text-emerald-50 dark:shadow-black/50',
+    failure: 'border-rose-400/80 bg-gradient-to-r from-rose-100 to-rose-200/85 text-rose-950 shadow-rose-950/15 dark:border-rose-500/60 dark:from-rose-950 dark:to-rose-900/95 dark:text-rose-50 dark:shadow-black/50',
+    warning: 'border-amber-400/80 bg-gradient-to-r from-amber-100 to-amber-200/85 text-amber-950 shadow-amber-950/15 dark:border-amber-500/60 dark:from-amber-950 dark:to-amber-900/95 dark:text-amber-50 dark:shadow-black/50',
+    info: 'border-blue-400/80 bg-gradient-to-r from-blue-100 to-blue-200/85 text-blue-950 shadow-blue-950/15 dark:border-blue-500/60 dark:from-blue-950 dark:to-blue-900/95 dark:text-blue-50 dark:shadow-black/50',
+    cancelled: 'border-slate-300 bg-gradient-to-r from-slate-100 to-slate-200/85 text-slate-900 shadow-slate-900/15 dark:border-slate-600 dark:from-slate-900 dark:to-slate-800/95 dark:text-slate-100 dark:shadow-black/50',
+  }[status] || 'border-slate-300 bg-gradient-to-r from-slate-100 to-slate-200/85 text-slate-900 shadow-slate-900/15 dark:border-slate-600 dark:from-slate-900 dark:to-slate-800/95 dark:text-slate-100 dark:shadow-black/50';
 }
 
 function iconClasses(status) {
   return {
-    pending: 'bg-amber-100 text-amber-800 dark:bg-amber-900 dark:text-amber-200',
-    running: 'bg-sky-100 text-sky-800 dark:bg-sky-900 dark:text-sky-200',
-    success: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900 dark:text-emerald-200',
-    failure: 'bg-rose-100 text-rose-800 dark:bg-rose-900 dark:text-rose-200',
-    warning: 'bg-amber-100 text-amber-800 dark:bg-amber-900 dark:text-amber-200',
-    info: 'bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200',
-    cancelled: 'bg-slate-200 text-slate-700 dark:bg-slate-800 dark:text-slate-200',
-  }[status] || 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-200';
+    pending: 'bg-amber-600 text-white shadow-sm dark:bg-amber-500 dark:text-amber-950',
+    running: 'bg-sky-600 text-white shadow-sm dark:bg-sky-500 dark:text-sky-950',
+    success: 'bg-emerald-600 text-white shadow-sm dark:bg-emerald-500 dark:text-emerald-950',
+    failure: 'bg-rose-600 text-white shadow-sm dark:bg-rose-500 dark:text-rose-950',
+    warning: 'bg-amber-600 text-white shadow-sm dark:bg-amber-500 dark:text-amber-950',
+    info: 'bg-blue-600 text-white shadow-sm dark:bg-blue-500 dark:text-blue-950',
+    cancelled: 'bg-slate-600 text-white shadow-sm dark:bg-slate-500 dark:text-slate-950',
+  }[status] || 'bg-slate-700 text-white dark:bg-slate-600 dark:text-slate-100';
 }
 
 function primaryButtonClasses(status) {
@@ -48,6 +48,18 @@ function primaryButtonClasses(status) {
     info: 'bg-blue-700 text-white hover:bg-blue-800 focus-visible:ring-blue-600',
     cancelled: 'bg-slate-700 text-white hover:bg-slate-800 focus-visible:ring-slate-600',
   }[status] || 'bg-slate-800 text-white hover:bg-slate-900 focus-visible:ring-slate-600';
+}
+
+function progressBarClasses(status) {
+  return {
+    pending: 'bg-amber-700 dark:bg-amber-400',
+    running: 'bg-sky-700 dark:bg-sky-400',
+    success: 'bg-emerald-700 dark:bg-emerald-400',
+    failure: 'bg-rose-700 dark:bg-rose-400',
+    warning: 'bg-amber-700 dark:bg-amber-400',
+    info: 'bg-blue-700 dark:bg-blue-400',
+    cancelled: 'bg-slate-600 dark:bg-slate-400',
+  }[status] || 'bg-emerald-700 dark:bg-emerald-400';
 }
 
 function handlePromptKeydown(event) {
@@ -134,7 +146,7 @@ onBeforeUnmount(() => {
     </div>
   </Transition>
 
-  <div class="pointer-events-none fixed inset-x-0 top-[calc(env(safe-area-inset-top)+4.5rem)] z-[120] mx-auto max-h-[calc(100dvh-7rem)] w-full max-w-lg overflow-y-auto px-4">
+  <div class="pointer-events-none fixed inset-x-0 top-[calc(env(safe-area-inset-top)+0.75rem)] z-[120] mx-auto max-h-[calc(100dvh-5rem)] w-full max-w-lg overflow-y-auto px-4">
     <TransitionGroup name="action-toast" tag="div" class="flex flex-col gap-3">
       <article
         v-for="notice in toastNotices"
@@ -142,7 +154,7 @@ onBeforeUnmount(() => {
         :role="notice.status === 'failure' ? 'alert' : 'status'"
         :aria-live="notice.status === 'failure' ? 'assertive' : 'polite'"
         aria-atomic="true"
-        class="pointer-events-auto rounded-2xl border p-4 shadow-xl backdrop-blur"
+        class="pointer-events-auto relative overflow-hidden rounded-2xl border p-4 shadow-xl backdrop-blur"
         :class="cardClasses(notice.status)"
       >
         <div class="flex items-start gap-3">
@@ -181,6 +193,18 @@ onBeforeUnmount(() => {
             @click="actionNotices.runAction(notice.id, 'primary')"
           >{{ notice.primaryLabel }}</button>
         </div>
+        <div
+          v-if="notice.duration > 0"
+          class="absolute inset-x-0 bottom-0 h-[3px] bg-black/10 dark:bg-white/15"
+          aria-hidden="true"
+        >
+          <span
+            :key="`${notice.id}-${notice.timerKey}`"
+            class="action-toast-progress block h-full w-full origin-left"
+            :class="progressBarClasses(notice.status)"
+            :style="{ animationDuration: `${notice.duration}ms` }"
+          />
+        </div>
       </article>
     </TransitionGroup>
   </div>
@@ -207,6 +231,22 @@ onBeforeUnmount(() => {
   position: absolute;
   right: 1rem;
   left: 1rem;
+}
+
+.action-toast-progress {
+  animation-name: action-toast-drain;
+  animation-timing-function: linear;
+  animation-fill-mode: forwards;
+  will-change: transform;
+}
+
+@keyframes action-toast-drain {
+  from {
+    transform: scaleX(1);
+  }
+  to {
+    transform: scaleX(0);
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

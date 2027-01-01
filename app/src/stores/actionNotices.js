@@ -28,6 +28,7 @@ export const useActionNoticesStore = defineStore('actionNotices', () => {
   function scheduleDismiss(notice) {
     clearTimer(notice.id);
     if (notice.duration > 0) {
+      notice.timerKey = (notice.timerKey || 0) + 1;
       timers.set(notice.id, setTimeout(() => dismiss(notice.id), notice.duration));
     }
   }
@@ -48,6 +49,7 @@ export const useActionNoticesStore = defineStore('actionNotices', () => {
       secondaryLabel: options.secondaryLabel || '',
       dismissible: options.dismissible ?? !['pending', 'running'].includes(status),
       duration,
+      timerKey: 0,
     };
 
     notices.value.push(notice);

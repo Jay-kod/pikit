@@ -151,29 +151,8 @@ router.beforeEach(async (to, from, next) => {
       return next();
     }
 
-    // Rule 2 & 3: Restore biometric Keystore token if not in sessionStorage
-    if (!authStore.isAuthenticated && Capacitor.isNativePlatform() && authStore.isBiometricEnabled) {
-      try {
-        await authStore.restoreBiometricSession();
-      } catch {
-        authStore.logout();
-        return next({ name: 'login' });
-      }
-    }
-
+    // Rule 2: Verify existing session token silently without auto-prompting biometrics on launch
     if (authStore.isAuthenticated) {
-      // If biometric is enabled, prompt fingerprint unlock
-      if (authStore.isBiometricEnabled) {
-        try {
-          await authService.promptBiometricUnlock();
-        } catch {
-          // If biometric fails or cancelled, send to login
-          authStore.logout();
-          return next({ name: 'login' });
-        }
-      }
-
-      // Confirm token is still valid via GET /me
       try {
         await authStore.fetchUser();
 
@@ -189,12 +168,12 @@ router.beforeEach(async (to, from, next) => {
           return next(defaultHomeRoute(authStore));
         }
       } catch {
-        // Token invalid or revoked
-        authStore.logout();
+        // Token invalid, expired, or timed out
+        await authStore.lockSessionForTimeout();
         return next({ name: 'login' });
       }
     } else {
-      // Rule 4: No token -> Login
+      // Rule 3: No active token -> Login (user may trigger fingerprint manually there if enabled)
       if (!['login', 'verify-email', 'onboarding', 'reset-password'].includes(to.name)) {
         return next({ name: 'login' });
       }

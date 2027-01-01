@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Services\AppContentService;
+use App\Services\Security\SessionTimeoutService;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Cache;
@@ -16,6 +17,8 @@ class Setting extends Model
         $flushCache = static function (self $setting): void {
             if ($setting->key === AppContentService::SETTING_KEY) {
                 Cache::forget(AppContentService::PUBLIC_CACHE_KEY);
+            } elseif (str_starts_with($setting->key, 'security.session_timeout.')) {
+                Cache::forget(SessionTimeoutService::CACHE_KEY);
             }
         };
 

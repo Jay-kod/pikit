@@ -128,13 +128,7 @@ async function handleSubmit() {
   isLoading.value = true;
   try {
     await authStore.updateProfile(formatted);
-
-    // After profile, offer fingerprint if not asked yet
-    if (!authStore.isBiometricPromptCompleted) {
-      router.replace({ name: 'biometric-prompt' });
-    } else {
-      router.replace({ name: authStore.isRider ? 'rider-home' : 'home' });
-    }
+    router.replace({ name: authStore.isRider ? 'rider-home' : 'home' });
   } catch (err) {
     phoneError.value = err.errors?.phone?.[0]
       || err.serverMessage
@@ -160,11 +154,7 @@ async function handleSimulate() {
   isLoading.value = true;
   try {
     await authStore.simulatePhoneVerification(formatted);
-    if (!authStore.isBiometricPromptCompleted) {
-      router.replace({ name: 'biometric-prompt' });
-    } else {
-      router.replace({ name: authStore.isRider ? 'rider-home' : 'home' });
-    }
+    router.replace({ name: authStore.isRider ? 'rider-home' : 'home' });
   } catch (err) {
     phoneError.value = err.errors?.phone?.[0]
       || err.serverMessage

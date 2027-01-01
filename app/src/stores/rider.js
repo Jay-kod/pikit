@@ -22,11 +22,11 @@ export const useRiderStore = defineStore('rider', () => {
     return `₦${naira.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
   }
 
-  async function fetchProfile() {
+  async function fetchProfile(requestOptions = {}) {
     isLoading.value = true;
     error.value = null;
     try {
-      const res = await riderService.getProfile();
+      const res = await riderService.getProfile(requestOptions);
       applied.value = !!res.applied;
       profile.value = res.rider || null;
       if (res.stats && typeof res.stats === 'object') {
@@ -71,11 +71,11 @@ export const useRiderStore = defineStore('rider', () => {
     return res;
   }
 
-  async function fetchJobs(scope = 'active') {
+  async function fetchJobs(scope = 'active', requestOptions = {}) {
     isLoading.value = true;
     error.value = null;
     try {
-      const res = await riderService.listJobs(scope);
+      const res = await riderService.listJobs(scope, requestOptions);
       jobs.value = Array.isArray(res.data) ? res.data : [];
       return jobs.value;
     } catch (err) {
@@ -86,11 +86,11 @@ export const useRiderStore = defineStore('rider', () => {
     }
   }
 
-  async function fetchJob(jobId) {
+  async function fetchJob(jobId, requestOptions = {}) {
     isLoading.value = true;
     error.value = null;
     try {
-      const res = await riderService.getJob(jobId);
+      const res = await riderService.getJob(jobId, requestOptions);
       currentJob.value = res.data || null;
       return currentJob.value;
     } catch (err) {

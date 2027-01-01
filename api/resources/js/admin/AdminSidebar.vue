@@ -425,6 +425,12 @@ onMounted(() => {
                                 <path d="M8 11V7.8a4 4 0 1 1 8 0V11" />
                                 <circle cx="12" cy="15.5" r="1.2" fill="currentColor" />
                             </svg>
+                            <!-- System monitor -->
+                            <svg v-else-if="item.id === 'system-monitor'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
+                                <rect x="3" y="4" width="18" height="12" rx="2.2" />
+                                <path d="M7 10h2.5l1.5-3 2 6 1.5-3H17" />
+                                <path d="M8 20h8M12 16v4" />
+                            </svg>
                             <!-- Audit log / fallback -->
                             <svg v-else viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
                                 <path d="M7 4h7l5 5v11a1.8 1.8 0 0 1-1.8 1.8H7A1.8 1.8 0 0 1 5.2 20V5.8A1.8 1.8 0 0 1 7 4Z" />

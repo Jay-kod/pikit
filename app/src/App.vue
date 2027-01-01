@@ -6,6 +6,55 @@
     </div>
     <ActionNoticeHost />
     <FirstInstallPermissionsModal v-if="route.name !== 'onboarding'" />
+
+    <Transition name="pikit-splash-fade">
+      <div
+        v-if="showSessionWarning"
+        class="fixed inset-0 z-[150] flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-xs"
+      >
+        <article
+          role="alertdialog"
+          aria-modal="true"
+          aria-labelledby="pikit-idle-title"
+          aria-describedby="pikit-idle-desc"
+          class="w-full max-w-sm rounded-3xl border border-amber-200 bg-white p-5 shadow-2xl dark:border-amber-900/70 dark:bg-slate-900"
+        >
+          <div class="flex items-start gap-3">
+            <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300" aria-hidden="true">
+              <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 2m6-2a9 9 0 11-18 0 9 9 0 0118 0z" />
+              </svg>
+            </span>
+            <div class="min-w-0 flex-1">
+              <h2 id="pikit-idle-title" class="text-sm font-bold text-slate-900 dark:text-slate-100">Session timing out</h2>
+              <div id="pikit-idle-desc" class="mt-1 text-xs leading-relaxed text-slate-600 dark:text-slate-300">
+                For your security, you will be signed out after inactivity in
+                <strong class="font-mono text-amber-700 dark:text-amber-300">{{ sessionRemainingSeconds }}s</strong>.
+              </div>
+            </div>
+          </div>
+          <div class="mt-5 flex gap-2.5">
+            <button
+              type="button"
+              :disabled="isKeepingSessionAlive"
+              class="min-h-11 flex-1 rounded-xl border border-slate-200 px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+              @click="signOutForTimeout"
+            >
+              Sign out
+            </button>
+            <button
+              type="button"
+              :disabled="isKeepingSessionAlive"
+              class="min-h-11 flex-1 rounded-xl bg-emerald-700 px-3 text-xs font-bold text-white hover:bg-emerald-800 disabled:opacity-60"
+              @click="staySignedIn"
+            >
+              {{ isKeepingSessionAlive ? 'Refreshing...' : 'Stay signed in' }}
+            </button>
+          </div>
+        </article>
+      </div>
+    </Transition>
+
     <Transition name="pikit-splash-fade">
       <div
         v-if="showExitPrompt"
@@ -34,6 +83,7 @@ import SplashIntro from './components/common/SplashIntro.vue';
 import { reportAppInstallation } from './services/appInstallation';
 import { exitAndroidApp } from './services/devicePermissions';
 import { initializePushNotifications } from './services/pushNotifications';
+import { useIdleSessionTimeout } from './composables/useIdleSessionTimeout';
 import { useAuthStore } from './stores/auth';
 import { useNotificationsStore } from './stores/notifications';
 import { usePermissionsStore } from './stores/permissions';
@@ -44,6 +94,13 @@ const router = useRouter();
 const authStore = useAuthStore();
 const notificationsStore = useNotificationsStore();
 const permissionsStore = usePermissionsStore();
+const {
+  showWarning: showSessionWarning,
+  remainingSeconds: sessionRemainingSeconds,
+  isKeepingAlive: isKeepingSessionAlive,
+  staySignedIn,
+  signOutForTimeout,
+} = useIdleSessionTimeout({ authStore, router });
 const showSplashIntro = ref(true);
 const showExitPrompt = ref(false);
 const ROOT_ROUTE_NAMES = new Set(['home', 'rider-home', 'login', 'onboarding']);
@@ -246,7 +303,7 @@ onMounted(async () => {
   const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
   const minSplashDelay = reducedMotion
     ? Promise.resolve()
-    : new Promise((resolve) => window.setTimeout(resolve, 1100));
+    : new Promise((resolve) => window.setTimeout(resolve, 450));
 
   try {
     await Promise.all([router.isReady(), minSplashDelay]);
@@ -276,7 +333,7 @@ onUnmounted(() => {
 <style>
 .pikit-splash-fade-leave-active {
   will-change: opacity;
-  transition: opacity 320ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition: opacity 220ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .pikit-splash-fade-leave-to {

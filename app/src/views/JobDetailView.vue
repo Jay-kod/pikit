@@ -96,12 +96,12 @@ onMounted(() => {
   window.addEventListener('focus', handleCheckoutReturn);
   window.addEventListener('pikit:back-intercept', handleBackIntercept);
   document.addEventListener('visibilitychange', handleCheckoutReturn);
-  // Poll every 12 seconds while viewing active delivery
+  // Poll every 20 seconds while viewing active delivery
   pollingInterval = setInterval(() => {
-    if (job.value && !['delivered', 'completed', 'cancelled', 'refunded'].includes(job.value.status)) {
-      jobsStore.fetchJob(jobId).catch(() => {});
+    if (!document.hidden && navigator.onLine && job.value && !['delivered', 'completed', 'cancelled', 'refunded'].includes(job.value.status)) {
+      jobsStore.fetchJob(jobId, { backgroundPoll: true }).catch(() => {});
     }
-  }, 12000);
+  }, 20000);
 });
 
 onUnmounted(() => {

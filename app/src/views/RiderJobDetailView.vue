@@ -236,7 +236,7 @@ async function confirmFailure() {
 
 function handleVisibilityChange() {
   if (!document.hidden && !isOffline.value && job.value && !['completed', 'cancelled', 'refunded'].includes(job.value.status)) {
-    riderStore.fetchJob(jobId).catch(() => {});
+    riderStore.fetchJob(jobId, { backgroundPoll: true }).catch(() => {});
   }
 }
 
@@ -255,9 +255,9 @@ onMounted(() => {
   loadJob();
   pollingInterval = window.setInterval(() => {
     if (!document.hidden && !isOffline.value && job.value && !['delivered', 'completed', 'cancelled', 'refunded'].includes(job.value.status)) {
-      riderStore.fetchJob(jobId).catch(() => {});
+      riderStore.fetchJob(jobId, { backgroundPoll: true }).catch(() => {});
     }
-  }, 15000);
+  }, 20000);
 });
 
 onUnmounted(() => {
