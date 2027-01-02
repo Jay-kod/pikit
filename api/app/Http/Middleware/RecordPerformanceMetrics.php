@@ -24,6 +24,40 @@ class RecordPerformanceMetrics
         try {
             $elapsedMs = (int) round((hrtime(true) - $startedAt) / 1_000_000);
             $status = $response->getStatusCode();
+
+            if ($status >= 500 && ! str_contains($request->path(), 'telemetry/client-events')) {
+                $path = '/'.ltrim($request->path(), '/');
+                $component = match (true) {
+                    str_contains($path, 'paystack') || str_contains($path, 'payment') => 'paystack',
+                    str_contains($path, 'email') || str_contains($path, 'otp') => 'brevo-email',
+                    str_contains($path, 'route') || str_contains($path, 'map') => 'google-routes',
+                    default => 'api-runtime',
+                };
+                $user = $request->user() ?? $request->user('sanctum');
+                $role = $user?->role;
+                $roleValue = is_object($role) && property_exists($role, 'value')
+                    ? (string) $role->value
+                    : (is_string($role) ? $role : null);
+
+                app(\App\Services\Admin\IncidentTrackerService::class)->record([
+                    'component' => $component,
+                    'category' => 'api_error',
+                    'severity' => 'critical',
+                    'source' => 'backend',
+                    'endpoint' => $request->method().' '.$path,
+                    'http_status' => $status,
+                    'user_id' => $user?->id,
+                    'user_role' => $roleValue,
+                    'summary' => "HTTP {$status} returned for {$request->method()} {$path}.",
+                    'resolution_hint' => $status === 503
+                        ? 'A dependent service returned 503 Unavailable. Check System health components and integration status.'
+                        : 'Inspect storage/logs/laravel.log and reproduce this endpoint to fix the server exception.',
+                    'fingerprint_key' => "http_{$status}_{$request->method()}_{$path}",
+                    'context' => [
+                        'elapsed_ms' => $elapsedMs,
+                    ],
+                ]);
+            }
             $bucketKey = self::BUCKET_PREFIX.now()->format('YmdHi');
 
             $bucket = Cache::get($bucketKey, [

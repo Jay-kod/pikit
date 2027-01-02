@@ -1,4 +1,5 @@
 import { Capacitor } from '@capacitor/core';
+import { recordApiFailure, recordApiSuccess } from './clientTelemetry';
 
 // Default to the local Laravel server; VITE_API_BASE_URL overrides this for other environments.
 const defaultBaseUrl = Capacitor.getPlatform() === 'android'
@@ -100,6 +101,17 @@ export async function request(endpoint, options = {}) {
         globalThis.dispatchEvent?.(new CustomEvent('pikit:session-timeout'));
       }
 
+      if (response.status >= 500) {
+        recordApiFailure({
+          apiBaseUrl: API_BASE_URL,
+          method: options.method || 'GET',
+          endpoint,
+          status: response.status,
+          message: data?.message || 'Server error',
+          authHeader: headers.Authorization || null,
+        });
+      }
+
       throw new ApiError(
         errorMessage,
         response.status,
@@ -110,6 +122,13 @@ export async function request(endpoint, options = {}) {
       );
     }
 
+    recordApiSuccess({
+      apiBaseUrl: API_BASE_URL,
+      method: options.method || 'GET',
+      endpoint,
+      authHeader: headers.Authorization || null,
+    });
+
     return data;
   } catch (err) {
     if (err instanceof ApiError) {
@@ -117,6 +136,15 @@ export async function request(endpoint, options = {}) {
     }
 
     if (timedOut) {
+      recordApiFailure({
+        apiBaseUrl: API_BASE_URL,
+        method: options.method || 'GET',
+        endpoint,
+        status: 0,
+        message: 'Request timed out',
+        authHeader: headers.Authorization || null,
+      });
+
       throw new ApiError(
         `${method} ${requestTarget} timed out after ${Math.round(timeoutMs / 1000)}s. Check your internet connection and try again.`,
         0,
@@ -126,6 +154,17 @@ export async function request(endpoint, options = {}) {
     const errorName = err instanceof Error ? err.name : 'UnknownError';
     const browserMessage = err instanceof Error && err.message ? err.message : 'Unknown browser error';
     const errorMessage = `${method} ${requestTarget} failed before an HTTP response was received. Browser error: ${errorName}: ${browserMessage}. The API may be unreachable, or the browser may have blocked the request because of CORS or mixed-content rules. Check the API server and browser console.`;
+
+    if (errorName !== 'AbortError') {
+      recordApiFailure({
+        apiBaseUrl: API_BASE_URL,
+        method: options.method || 'GET',
+        endpoint,
+        status: 0,
+        message: `${errorName}: ${browserMessage}`,
+        authHeader: headers.Authorization || null,
+      });
+    }
 
     if (import.meta.env.DEV) {
       console.warn('[Pikit API] Request failed before HTTP response', {

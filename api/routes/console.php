@@ -11,3 +11,4 @@ Artisan::command('inspire', function () {
 Schedule::command('jobs:expire-unpaid')->everyFifteenMinutes();
 Schedule::command('jobs:complete-delivered')->hourly();
 Schedule::command('jobs:alert-stuck')->hourly();
+Schedule::command('system:check-health')->everyFifteenMinutes();

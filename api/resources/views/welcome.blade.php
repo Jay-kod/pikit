@@ -948,7 +948,7 @@
             <a class="brand-wrap" href="/">
                 <img class="brand-mark" src="/pikit-mark.svg" alt="Pikit icon">
                 <span class="brand-name">Pikit</span>
-                <span class="version-pill">v1.0.18</span>
+                <span class="version-pill">v1.0.19</span>
             </a>
 
             <nav class="nav-links" aria-label="Primary navigation">
@@ -967,7 +967,7 @@
                 <div>
                     <span class="status-pill">
                         <span class="status-dot" aria-hidden="true"></span>
-                        Android App · v1.0.18
+                        Android App · v1.0.19
                     </span>
 
                     <h1 class="hero-title">
@@ -986,19 +986,19 @@
                                     <path d="m4.9 4.9 14.2 14.2"/>
                                 </svg>
                                 <span class="btn-tile-copy">
-                                    <span class="btn-tile-label">Previous version 1.0.17</span>
+                                    <span class="btn-tile-label">Previous version 1.0.18</span>
                                     <span class="btn-tile-meta">Unavailable</span>
                                 </span>
                             </button>
 
-                            <a class="btn btn-primary btn-download-tile" href="{{ $apkDownloadUrl ?? '/downloads/pikit-v1.0.18.apk' }}" download="{{ $apkFilename ?? 'pikit-v1.0.18.apk' }}" aria-label="Download current Pikit version 1.0.18">
+                            <a class="btn btn-primary btn-download-tile" href="{{ $apkDownloadUrl ?? '/downloads/pikit-v1.0.19.apk' }}" download="{{ $apkFilename ?? 'pikit-v1.0.19.apk' }}" aria-label="Download current Pikit version 1.0.19">
                                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                                     <path d="M12 3v12"/>
                                     <path d="m7 10 5 5 5-5"/>
                                     <path d="M5 21h14"/>
                                 </svg>
                                 <span class="btn-tile-copy">
-                                    <span class="btn-tile-label">Download current version 1.0.18</span>
+                                    <span class="btn-tile-label">Download current version 1.0.19</span>
                                     <span class="btn-tile-meta">@if (!empty($apkSizeLabel)) {{ $apkSizeLabel }} APK @else Latest APK @endif</span>
                                 </span>
                             </a>
@@ -1016,7 +1016,7 @@
 
                     <div class="release-strip">
                         <div class="release-meta">
-                            <span>Current build: v1.0.18</span>
+                            <span>Current build: v1.0.19</span>
                             @if (!empty($apkSizeLabel))
                                 <span class="meta-sep" aria-hidden="true">·</span>
                                 <span>{{ $apkSizeLabel }} APK</span>
@@ -1025,7 +1025,7 @@
                             <span>Android 6.0+</span>
                         </div>
                         <p class="release-note">
-                            Already installed? Open <strong>Profile → App version</strong> inside Pikit; if yours is older than 1.0.18, download the current APK above.
+                            Already installed? Open <strong>Profile → App version</strong> inside Pikit; if yours is older than 1.0.19, download the current APK above.
                         </p>
                     </div>
                 </div>
@@ -1241,8 +1241,8 @@
                         <li class="install-item">
                             <span class="install-badge">1</span>
                             <div>
-                                <strong>Download the current v1.0.18 APK</strong>
-                                <span>Tap Download current version 1.0.18 to save <code>{{ $apkFilename ?? 'pikit-v1.0.18.apk' }}</code> to your Android phone.</span>
+                                <strong>Download the current v1.0.19 APK</strong>
+                                <span>Tap Download current version 1.0.19 to save <code>{{ $apkFilename ?? 'pikit-v1.0.19.apk' }}</code> to your Android phone.</span>
                             </div>
                         </li>
                         <li class="install-item">
@@ -1271,20 +1271,20 @@
                     <div class="release-rows">
                         <div class="release-row">
                             <div>
-                                <div class="release-row-title">Version 1.0.18 · Current</div>
+                                <div class="release-row-title">Version 1.0.19 · Current</div>
                                 <div class="release-row-meta">
                                     Latest Android build @if (!empty($apkSizeLabel))· {{ $apkSizeLabel }}@endif
                                 </div>
                             </div>
-                            <a class="release-action" href="{{ $apkDownloadUrl ?? '/downloads/pikit-v1.0.18.apk' }}" download="{{ $apkFilename ?? 'pikit-v1.0.18.apk' }}">
+                            <a class="release-action" href="{{ $apkDownloadUrl ?? '/downloads/pikit-v1.0.19.apk' }}" download="{{ $apkFilename ?? 'pikit-v1.0.19.apk' }}">
                                 Download APK
                             </a>
                         </div>
 
                         <div class="release-row is-muted">
                             <div>
-                                <div class="release-row-title">Version 1.0.17 · Previous</div>
-                                <div class="release-row-meta">Superseded by v1.0.18 · shown for comparison only</div>
+                                <div class="release-row-title">Version 1.0.18 · Previous</div>
+                                <div class="release-row-meta">Superseded by v1.0.19 · shown for comparison only</div>
                             </div>
                             <span class="release-badge-disabled" aria-disabled="true">Unavailable</span>
                         </div>
@@ -1305,7 +1305,7 @@
             </div>
 
             <div class="footer-links">
-                <a href="{{ $apkDownloadUrl ?? '/downloads/pikit-v1.0.18.apk' }}" download="{{ $apkFilename ?? 'pikit-v1.0.18.apk' }}">Download v1.0.18</a>
+                <a href="{{ $apkDownloadUrl ?? '/downloads/pikit-v1.0.19.apk' }}" download="{{ $apkFilename ?? 'pikit-v1.0.19.apk' }}">Download v1.0.19</a>
                 <a href="/login">Sign in</a>
                 <a href="#install">Install guide</a>
             </div>

@@ -13,8 +13,8 @@ class LandingPageController extends Controller
 
         return view('welcome', [
             'apkSizeLabel' => $release['size_label'] ?? null,
-            'apkFilename' => $release['filename'] ?? 'pikit-v1.0.18.apk',
-            'apkDownloadUrl' => $release['url_path'] ?? '/downloads/pikit-v1.0.18.apk',
+            'apkFilename' => $release['filename'] ?? 'pikit-v1.0.19.apk',
+            'apkDownloadUrl' => $release['url_path'] ?? '/downloads/pikit-v1.0.19.apk',
         ]);
     }
 }

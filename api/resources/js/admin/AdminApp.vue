@@ -10,6 +10,7 @@ import DeliveryPointsMap from './DeliveryPointsMap.vue';
 import EmailApiSettings from './EmailApiSettings.vue';
 import ServiceAreaEditor from './ServiceAreaEditor.vue';
 import ServiceAreaOverview from './ServiceAreaOverview.vue';
+import SystemHealth from './SystemHealth.vue';
 import SystemMonitor from './SystemMonitor.vue';
 import { testGoogleMapsBrowserKey } from './googleMapsKeyTest.js';
 import { NIGERIAN_CITIES_BY_STATE, NIGERIAN_STATES } from './nigeriaLocationOptions.js';
@@ -45,6 +46,7 @@ const errorMessage = ref('');
 const successMessage = ref('');
 const adminNotificationUnreadCount = ref(null);
 const adminUnassignedJobsCount = ref(null);
+const adminOpenIncidentsCount = ref(null);
 const adminNotificationError = ref('');
 const liveRefreshing = ref(false);
 const lastSyncedAt = ref(null);
@@ -229,6 +231,7 @@ const navigation = [
     { group: 'Administration', items: [
         { id: 'admins', label: 'Team access', hint: 'Administrator accounts & roles', keywords: 'staff team' },
         { id: 'admin-security', label: 'Security', hint: '2FA Authenticator & session timeouts', keywords: 'totp 2fa auth timeout idle' },
+        { id: 'system-health', label: 'System health', hint: 'Component probes, user errors & refresh alerts', keywords: 'health email brevo outage incidents errors failures refresh' },
         { id: 'system-monitor', label: 'System monitor', hint: 'VPS disk space, RAM, DB & API speed', keywords: 'vps server storage disk cpu memory performance health' },
         { id: 'audit-logs', label: 'Audit log', hint: 'History of admin changes', keywords: 'trail logs' },
     ] },
@@ -277,6 +280,7 @@ const sectionDescription = computed(() => ({
     broadcasts: 'Send app release alerts and announcements to customers and riders.',
     kyc: 'Review customer government ID checks and rider onboarding clearances separately.',
     'admin-security': 'Manage Google Authenticator and role-based idle session timeouts.',
+    'system-health': 'Check health of all system components, resolve outages, and track user failures and refresh recoveries.',
     'system-monitor': 'Inspect host disk space, memory headroom, database tables, and API latency.',
     'audit-logs': 'A read-only record of administrative changes.',
 }[currentSection.value] || 'Review live operations data.'));
@@ -610,6 +614,9 @@ async function refreshAdminUnreadCount({ background = false } = {}) {
         adminNotificationUnreadCount.value = Number(response.unread_count) || 0;
         if (response.unassigned_jobs_count !== undefined && response.unassigned_jobs_count !== null) {
             adminUnassignedJobsCount.value = Number(response.unassigned_jobs_count) || 0;
+        }
+        if (response.open_incidents_count !== undefined && response.open_incidents_count !== null) {
+            adminOpenIncidentsCount.value = Number(response.open_incidents_count) || 0;
         }
         lastSyncedAt.value = new Date();
         adminNotificationError.value = '';
@@ -2478,6 +2485,7 @@ onUnmounted(() => {
             :csrf-token="csrfToken"
             :unread-notification-count="adminNotificationUnreadCount"
             :unassigned-jobs-count="adminUnassignedJobsCount ?? pageData?.metrics?.[3]?.value ?? null"
+            :open-incidents-count="adminOpenIncidentsCount"
             @navigate="navigate"
             @close="sidebarOpen = false"
         />
@@ -3212,6 +3220,14 @@ onUnmounted(() => {
                     </div>
                 </section>
 
+                <SystemHealth
+                    v-else-if="currentSection === 'system-health' && pageData"
+                    :data="pageData"
+                    :csrf-token="csrfToken"
+                    @updated="pageData = $event"
+                    @navigate="navigate($event)"
+                    @incidents-changed="adminOpenIncidentsCount = $event"
+                />
                 <SystemMonitor
                     v-else-if="currentSection === 'system-monitor' && pageData"
                     :data="pageData"

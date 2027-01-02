@@ -11,6 +11,7 @@ use App\Http\Controllers\Admin\AdminNotificationController;
 use App\Http\Controllers\Admin\AdminPageController;
 use App\Http\Controllers\Admin\AdminRefundDetailsController;
 use App\Http\Controllers\Admin\AdminRiderController;
+use App\Http\Controllers\Admin\AdminSystemHealthController;
 use App\Http\Controllers\Admin\AdminSystemMonitorController;
 use App\Http\Controllers\Admin\AdminTotpController;
 use App\Http\Controllers\Admin\AdminWebAuthnController;
@@ -98,6 +99,20 @@ Route::middleware(['auth', EnsureAdmin::class, EnforceAdminIdleTimeout::class])-
         ->whereIn('action', ['prune-stale-tokens', 'clear-app-cache', 'trim-logs'])
         ->middleware('throttle:5,1')
         ->name('admin.api.system-monitor.maintenance');
+    Route::get('/api/system-health', [AdminSystemHealthController::class, 'show'])
+        ->name('admin.api.system-health.show');
+    Route::post('/api/system-health/check-all', [AdminSystemHealthController::class, 'runAllChecks'])
+        ->middleware('throttle:12,1')
+        ->name('admin.api.system-health.check-all');
+    Route::post('/api/system-health/components/{component}/check', [AdminSystemHealthController::class, 'checkComponent'])
+        ->middleware('throttle:20,1')
+        ->name('admin.api.system-health.check-component');
+    Route::post('/api/system-health/incidents/{incident}/resolve', [AdminSystemHealthController::class, 'resolveIncident'])
+        ->middleware('throttle:30,1')
+        ->name('admin.api.system-health.resolve');
+    Route::post('/api/system-health/incidents/clear-resolved', [AdminSystemHealthController::class, 'clearResolved'])
+        ->middleware('throttle:10,1')
+        ->name('admin.api.system-health.clear-resolved');
     Route::get('/api/admin-security/totp/status', [AdminTotpController::class, 'status'])->name('admin.api.security.totp.status');
     Route::post('/api/admin-security/totp/setup', [AdminTotpController::class, 'setup'])
         ->middleware('throttle:5,1')
@@ -192,6 +207,7 @@ Route::middleware(['auth', EnsureAdmin::class, EnforceAdminIdleTimeout::class])-
             'kyc',
             'admin-security',
             'system-monitor',
+            'system-health',
         ])
         ->name('admin.section');
 });

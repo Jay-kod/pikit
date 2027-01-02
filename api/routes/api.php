@@ -6,6 +6,7 @@ use App\Http\Controllers\Api\V1\AuthController;
 use App\Http\Controllers\Api\V1\AvatarController;
 use App\Http\Controllers\Api\V1\AvatarUploadController;
 use App\Http\Controllers\Api\V1\BroadcastController;
+use App\Http\Controllers\Api\V1\ClientTelemetryController;
 use App\Http\Controllers\Api\V1\DemoPhoneVerificationController;
 use App\Http\Controllers\Api\V1\DeviceSessionController;
 use App\Http\Controllers\Api\V1\DeviceTokenController;
@@ -51,6 +52,8 @@ Route::prefix('v1')->group(function () {
         ->where('assetId', '[0-9a-fA-F-]{36}')
         ->middleware('throttle:120,1');
     Route::post('installations', [AppInstallationController::class, 'store'])
+        ->middleware('throttle:30,1');
+    Route::post('telemetry/client-events', [ClientTelemetryController::class, 'store'])
         ->middleware('throttle:30,1');
 
     // Pricing Quotes (rate-limited)

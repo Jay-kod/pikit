@@ -95,6 +95,28 @@ class EmailVerificationOtpService
                 'error' => $exception->getMessage(),
             ]);
 
+            $role = $user->role;
+            $roleValue = is_object($role) && property_exists($role, 'value')
+                ? (string) $role->value
+                : (is_string($role) ? $role : null);
+
+            app(\App\Services\Admin\IncidentTrackerService::class)->record([
+                'component' => 'brevo-email',
+                'category' => 'component_fault',
+                'severity' => 'critical',
+                'source' => 'backend',
+                'endpoint' => 'POST /api/v1/auth/email-verification/send',
+                'http_status' => 503,
+                'user_id' => $user->id,
+                'user_role' => $roleValue,
+                'summary' => 'OTP email delivery failed: '.substr($exception->getMessage(), 0, 180),
+                'resolution_hint' => 'Verify Brevo API/SMTP credentials and add your hosting outbound IP in Brevo Security > Authorized IPs.',
+                'fingerprint_key' => 'brevo_otp_delivery_failed',
+                'context' => [
+                    'masked_email' => $this->maskEmail((string) $user->email),
+                ],
+            ]);
+
             throw new ServiceUnavailableHttpException(
                 null,
                 'We could not send your verification code right now because our email service is temporarily unavailable. Please try again in a moment or contact support.',

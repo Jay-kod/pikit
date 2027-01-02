@@ -71,6 +71,7 @@ class AdminDataController
             'kyc',
             'admin-security',
             'system-monitor',
+            'system-health',
         ], true), 404);
 
         return response()->json(match ($section) {
@@ -102,6 +103,7 @@ class AdminDataController
                 'session_timeouts' => app(SessionTimeoutService::class)->all(),
             ],
             'system-monitor' => app(SystemMonitorService::class)->snapshot(),
+            'system-health' => app(\App\Services\Admin\SystemHealthService::class)->overview(false),
         });
     }
 
@@ -1459,7 +1461,7 @@ class AdminDataController
             'audience_counts' => $service->audienceCounts(),
             'defaults' => [
                 'app_version' => $this->resolveCurrentAppVersion(),
-                'download_url' => url(AndroidApkRelease::resolve()['url_path'] ?? '/downloads/pikit-v1.0.18.apk'),
+                'download_url' => url(AndroidApkRelease::resolve()['url_path'] ?? '/downloads/pikit-v1.0.19.apk'),
             ],
             'rows' => $rows,
         ];

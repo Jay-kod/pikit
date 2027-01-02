@@ -20,6 +20,7 @@ class AdminNotificationController
         return response()->json([
             'unread_count' => $this->notifications->unreadCount($request->user()),
             'unassigned_jobs_count' => $this->metrics->unassignedPaidJobCount(),
+            'open_incidents_count' => app(\App\Services\Admin\IncidentTrackerService::class)->openCount(),
         ])->header('Cache-Control', 'no-store');
     }
 

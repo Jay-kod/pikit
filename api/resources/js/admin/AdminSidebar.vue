@@ -37,6 +37,10 @@ const props = defineProps({
         type: [Number, String],
         default: null,
     },
+    openIncidentsCount: {
+        type: [Number, String],
+        default: null,
+    },
 });
 
 const emit = defineEmits(['navigate', 'close']);
@@ -155,6 +159,16 @@ function badgeForItem(itemId) {
             return {
                 text: count > 99 ? '99+' : String(count),
                 tone: 'warning',
+            };
+        }
+    }
+
+    if (itemId === 'system-health') {
+        const count = Number(props.openIncidentsCount);
+        if (Number.isFinite(count) && count > 0) {
+            return {
+                text: count > 99 ? '99+' : String(count),
+                tone: 'danger',
             };
         }
     }
@@ -424,6 +438,11 @@ onMounted(() => {
                                 <rect x="5" y="11" width="14" height="9.5" rx="2.2" />
                                 <path d="M8 11V7.8a4 4 0 1 1 8 0V11" />
                                 <circle cx="12" cy="15.5" r="1.2" fill="currentColor" />
+                            </svg>
+                            <!-- System health -->
+                            <svg v-else-if="item.id === 'system-health'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
+                                <path d="M12 20.5s-7.5-4.7-7.5-10.3A4.3 4.3 0 0 1 12 7.2a4.3 4.3 0 0 1 7.5 3c0 5.6-7.5 10.3-7.5 10.3Z" />
+                                <path d="M7.5 12h2.2l1.4-2.8 1.9 5.3 1.4-2.5h2.1" />
                             </svg>
                             <!-- System monitor -->
                             <svg v-else-if="item.id === 'system-monitor'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
@@ -874,6 +893,11 @@ onMounted(() => {
 .psb-badge--warning {
     background: color-mix(in srgb, var(--admin-warning) 18%, transparent);
     color: var(--admin-warning);
+}
+
+.psb-badge--danger {
+    background: color-mix(in srgb, var(--admin-danger) 18%, transparent);
+    color: var(--admin-danger);
 }
 
 .psb-empty {

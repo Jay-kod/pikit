@@ -270,6 +270,10 @@ class AdminNotificationService
      */
     private function resolveSeverity(?string $event, ?string $status): array
     {
+        if ($event === 'system_incident') {
+            return ['critical', true];
+        }
+
         if ($status !== null && in_array($status, self::CRITICAL_STATUSES, true)) {
             return ['critical', true];
         }
