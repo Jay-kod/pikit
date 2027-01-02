@@ -301,7 +301,7 @@ function audienceLabel(audience) {
                         type="url"
                         maxlength="500"
                         class="admin-input"
-                        placeholder="https://pikit-api-production.up.railway.app/downloads/pikit-v1.0.17.apk"
+                        placeholder="https://pikit-api-production.up.railway.app/downloads/pikit-v1.0.18.apk"
                     >
                 </label>
 

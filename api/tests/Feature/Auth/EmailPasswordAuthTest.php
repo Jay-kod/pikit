@@ -10,9 +10,11 @@ use App\Models\User;
 use App\Notifications\CustomerAppNotification;
 use App\Notifications\EmailVerificationOtpNotification;
 use App\Notifications\WelcomeAccountNotification;
+use App\Services\IntegrationCredentialService;
 use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Password;
 use Tests\TestCase;
@@ -614,5 +616,55 @@ class EmailPasswordAuthTest extends TestCase
         ])->assertOk();
 
         $this->assertTrue(Hash::check('NewRiderPass123!', $rider->fresh()->password));
+    }
+
+    public function test_send_otp_returns_503_with_friendly_message_when_brevo_rejects_server_ip(): void
+    {
+        app(IntegrationCredentialService::class)->saveBrevoEmailSettings(
+            'xkeysib-test-secret-otp-401-key',
+            'noreply@pikit.test',
+            'Pikit',
+        );
+
+        User::factory()->create([
+            'name' => 'Mark Ishaya',
+            'email' => 'mark.otp401@example.com',
+            'password' => 'StrongPass123',
+            'role' => UserRole::CUSTOMER,
+            'email_verified_at' => null,
+        ]);
+
+        $challenge = $this->postJson('/api/v1/auth/email/login', [
+            'email' => 'mark.otp401@example.com',
+            'password' => 'StrongPass123',
+        ])
+            ->assertOk()
+            ->assertJsonPath('requires_email_verification', true);
+
+        $verificationToken = (string) $challenge->json('verification_token');
+
+        Http::fake([
+            'https://api.brevo.com/v3/smtp/email' => Http::sequence()
+                ->push(['message' => 'We have detected you are using an unrecognised IP address 162.220.234.101.'], 401)
+                ->push(['messageId' => '<otp-retry-ok>'], 201),
+        ]);
+
+        $firstAttempt = $this->postJson('/api/v1/auth/email/otp/send', [
+            'verification_token' => $verificationToken,
+        ])
+            ->assertStatus(503);
+
+        $message = (string) $firstAttempt->json('message');
+        $this->assertStringContainsString('temporarily unavailable', $message);
+        $this->assertStringNotContainsString('Server Error', $message);
+        $this->assertStringNotContainsString('xkeysib-', $message);
+        $this->assertStringNotContainsString('162.220.234.101', $message);
+
+        // Failed delivery must not lock the user into the 30s cooldown on immediate retry.
+        $this->postJson('/api/v1/auth/email/otp/send', [
+            'verification_token' => $verificationToken,
+        ])
+            ->assertOk()
+            ->assertJsonPath('otp_sent', true);
     }
 }

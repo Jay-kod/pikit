@@ -9,8 +9,11 @@ use App\Notifications\EmailVerificationOtpNotification;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+use Symfony\Component\HttpKernel\Exception\ServiceUnavailableHttpException;
+use Throwable;
 
 class EmailVerificationOtpService
 {
@@ -82,7 +85,22 @@ class EmailVerificationOtpService
         }
 
         $code = str_pad((string) random_int(0, 999999), 6, '0', STR_PAD_LEFT);
-        $user->notify(new EmailVerificationOtpNotification($code, self::OTP_TTL_MINUTES));
+
+        try {
+            $user->notify(new EmailVerificationOtpNotification($code, self::OTP_TTL_MINUTES));
+        } catch (Throwable $exception) {
+            Log::error('Email verification OTP delivery failed.', [
+                'user_id' => $user->id,
+                'masked_email' => $this->maskEmail((string) $user->email),
+                'error' => $exception->getMessage(),
+            ]);
+
+            throw new ServiceUnavailableHttpException(
+                null,
+                'We could not send your verification code right now because our email service is temporarily unavailable. Please try again in a moment or contact support.',
+                $exception,
+            );
+        }
 
         $challenge['code_hash'] = Hash::make($code);
         $challenge['otp_expires_at'] = now()->addMinutes(self::OTP_TTL_MINUTES)->timestamp;

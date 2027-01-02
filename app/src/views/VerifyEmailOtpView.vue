@@ -7,13 +7,13 @@
           <span class="inline-flex items-center rounded-full bg-emerald-50 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-300">
             Email verification
           </span>
-          <p class="mt-0.5 text-[11px] font-semibold text-gray-500 dark:text-gray-400">Account security check</p>
+          <div class="mt-0.5 text-[11px] font-semibold text-gray-500 dark:text-gray-400">Account security check</div>
         </div>
       </div>
       <h1 class="mt-4 text-2xl font-extrabold tracking-tight text-gray-900 dark:text-gray-100">
         {{ otpSent ? 'Enter your 6-digit code' : 'Verify your email' }}
       </h1>
-      <p class="mt-1.5 text-xs leading-relaxed text-gray-500 dark:text-gray-400">
+      <div class="mt-1.5 text-xs leading-relaxed text-gray-500 dark:text-gray-400">
         <template v-if="!otpSent">
           Your credentials are verified. Start verification to send a 6-digit code to
           <strong class="font-semibold text-gray-800 dark:text-gray-200">{{ displayEmail }}</strong>.
@@ -23,7 +23,7 @@
           <strong class="font-semibold text-gray-800 dark:text-gray-200">{{ displayEmail }}</strong>.
           Verification completes automatically.
         </template>
-      </p>
+      </div>
     </div>
 
     <div class="my-auto py-6">
@@ -47,20 +47,23 @@
             </svg>
           </span>
           <div class="min-w-0 text-xs leading-relaxed">
-            <p class="font-bold text-gray-900 dark:text-gray-100">Ready to send verification code</p>
-            <p class="mt-0.5 text-gray-600 dark:text-gray-300">
+            <div class="font-bold text-gray-900 dark:text-gray-100">Ready to send verification code</div>
+            <div class="mt-0.5 text-left text-gray-600 dark:text-gray-300">
               We will send a 6-digit OTP to {{ displayEmail }}. Your code expires in 10 minutes.
-            </p>
+            </div>
           </div>
         </div>
 
-        <p
+        <div
           v-if="sendError"
-          class="mt-4 rounded-xl border border-red-200 bg-red-50 p-3.5 text-xs leading-relaxed text-red-700 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300"
+          class="mt-4 flex items-start gap-2.5 rounded-xl border border-red-200 bg-red-50 p-3.5 text-left text-xs leading-relaxed text-red-700 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300"
           role="alert"
         >
-          {{ sendError }}
-        </p>
+          <svg class="mt-0.5 h-4 w-4 shrink-0" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+            <path fill-rule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7 4a1 1 0 11-2 0 1 1 0 012 0zm-1-9a1 1 0 00-1 1v4a1 1 0 102 0V6a1 1 0 00-1-1z" clip-rule="evenodd" />
+          </svg>
+          <div class="min-w-0 flex-1">{{ sendError }}</div>
+        </div>
 
         <button
           type="button"
@@ -106,7 +109,7 @@
           >
         </div>
 
-        <p
+        <div
           v-if="statusText"
           class="mt-4 text-center text-xs font-semibold leading-relaxed"
           :class="statusTextClasses"
@@ -114,7 +117,7 @@
           aria-live="polite"
         >
           {{ statusText }}
-        </p>
+        </div>
       </div>
 
       <div v-if="otpSent" class="mt-4 flex items-center justify-between gap-3 px-1 text-xs">
@@ -150,9 +153,9 @@
       </button>
     </div>
 
-    <p class="px-4 pb-2 text-center text-[11px] leading-normal text-gray-400 dark:text-gray-500">
+    <div class="px-4 pb-2 text-center text-[11px] leading-normal text-gray-400 dark:text-gray-500">
       Check your inbox or spam folder if you do not see the code within a minute.
-    </p>
+    </div>
   </div>
 </template>
 

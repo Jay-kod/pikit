@@ -224,7 +224,8 @@ class BrevoEmailService
         }
 
         if (! $response->successful()) {
-            throw new RuntimeException('Brevo rejected the '.$errorContext.' request (HTTP '.$response->status().').');
+            $failure = $this->formatBrevoFailure($errorContext, $response);
+            throw new RuntimeException($failure['message'].' '.$failure['hint']);
         }
     }
 

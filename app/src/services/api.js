@@ -117,10 +117,6 @@ export async function request(endpoint, options = {}) {
     }
 
     if (timedOut) {
-      if (response.status === 401 && data?.code === 'session_timeout') {
-        globalThis.dispatchEvent?.(new CustomEvent('pikit:session-timeout'));
-      }
-
       throw new ApiError(
         `${method} ${requestTarget} timed out after ${Math.round(timeoutMs / 1000)}s. Check your internet connection and try again.`,
         0,
